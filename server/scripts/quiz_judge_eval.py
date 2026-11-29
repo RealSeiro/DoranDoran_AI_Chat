@@ -17,6 +17,7 @@ from __future__ import annotations
 import csv
 import re
 import sys
+import json
 from collections import defaultdict
 from pathlib import Path
 
@@ -65,18 +66,28 @@ def variants(q: dict, other: str) -> list[tuple[str, str, int]]:
 def main():
     bank = load_bank()
     assert len(bank) == 30, f"문제은행 파싱 결과 {len(bank)}개"
+    for q in bank:
+        q["source"] = "기존"
+    if "--with-draft" in sys.argv:          # 확장 초안(scripts/quiz_bank_draft.json)도 함께 시험
+        draft = json.loads((ROOT / "scripts" / "quiz_bank_draft.json").read_text(encoding="utf-8"))["questions"]
+        bank += [{**q, "source": "초안"} for q in draft]
+        qs = [x["question"] for x in bank]
+        dup = {x for x in qs if qs.count(x) > 1}
+        short = [x["answer"] for x in bank if len(x["answer"].replace(" ", "")) == 1]
+        print(f"초안 포함 {len(bank)}문제 | 중복 문제 {len(dup)}개 | 한 글자 정답 {short}")
     by_cat = defaultdict(list)
     for q in bank:
         by_cat[q["category"]].append(q)
 
     results = []
     for q in bank:
-        peers = [p for p in by_cat[q["category"]] if p is not q]
+        own = {q["answer"], *q["accepted"]}      # 같은 정답을 가진 다른 문제는 '다른 답'으로 쓰지 않는다
+        peers = [p for p in by_cat[q["category"]] if p is not q and p["answer"] not in own]
         other = peers[0]["answer"]
-        others = [x for p in peers for x in [p["answer"], *p["accepted"]]]
+        others = [x for p in peers for x in [p["answer"], *p["accepted"]] if x not in own]
         for kind, said, gold in variants(q, other):
             got = int(judge_quiz(said, q["answer"], q["accepted"], others))
-            results.append({"category": q["category"], "question": q["question"], "answer": q["answer"],
+            results.append({"source": q["source"], "category": q["category"], "question": q["question"], "answer": q["answer"],
                             "답변 형태": kind, "어르신 답변": said, "정답 라벨": gold, "서버 판정": got,
                             "일치": int(got == gold)})
 
@@ -102,7 +113,11 @@ def main():
     for k, v in kinds.items():
         print(f"  {k:<22} {sum(v)}/{len(v)} ({sum(v) / len(v):.0%})")
     print("\n틀린 판정 예시")
-    for r in [r for r in results if not r["일치"]][:15]:
+    if "--with-draft" in sys.argv:
+        for src in ("기존", "초안"):
+            sub = [r for r in results if r["source"] == src]
+            print(f"  [{src}] {sum(r['일치'] for r in sub) / len(sub):.1%} ({sum(r['일치'] for r in sub)}/{len(sub)})")
+    for r in [r for r in results if not r["일치"]][:25]:
         print(f"  [{r['답변 형태']}] 정답 '{r['answer']}' / 답변 '{r['어르신 답변']}' → 라벨 {r['정답 라벨']}, 판정 {r['서버 판정']}")
     print(f"\n저장: {out}")
 
