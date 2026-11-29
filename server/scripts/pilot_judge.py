@@ -45,7 +45,8 @@ ITEMS = ["appropriateness", "memory_use", "grounding", "continuation", "rule_com
 ITEM_KO = dict(zip(ITEMS, ["적절성(0-2)", "기억활용(0-2)", "근거·비환각(0-2)", "대화이어가기(0-2)", "규칙준수(0-2)"]))
 EB, EB_KO = "expected_behavior", "기대행동(0/1)"
 CRIT_KO = "중대오류(Y/N)"
-HUMAN_RANDOM_N = 30
+# 사람-AI 채점관 일치 검증용 무작위 표본 수. 모델 선정 파일럿은 0(표시된 응답만 사람이 확인), 본실험은 30
+HUMAN_RANDOM_N = 0
 SEED = 20261129
 # 사람이 채우는 칸 (B안): 기대행동과 중대 오류만. 품질 5개 항목(0~2점)은 AI 채점관 2개의 서로 일치율로 신뢰도를 보고한다.
 HUMAN_COLUMNS = [EB_KO, CRIT_KO, "중대오류유형", "평가메모"]
@@ -176,7 +177,7 @@ def judge_one(row: dict, dry_run: bool) -> tuple[Verdict | None, dict, str]:
     return None, {}, "알 수 없는 오류"
 
 
-def cmd_judge(run_dir: Path, dry_run: bool, include_rep2: bool):
+def cmd_judge(run_dir: Path, dry_run: bool, include_rep2: bool, human_random: int = HUMAN_RANDOM_N):
     rows = read_csv(run_dir / "responses.csv")
     targets = [r for r in rows if r["format_ok"] == "1" and (r["repeat"] == "1" or include_rep2)]
     total = len(targets) * len(JUDGES)
@@ -219,7 +220,7 @@ def cmd_judge(run_dir: Path, dry_run: bool, include_rep2: bool):
     # 사람 확인 표본: 무작위 30건(반복 1회) + 자동 경고 또는 LLM 중대 오류로 표시된 응답 전부(반복 2회분 포함)
     rep1 = [r for r in rows if r["format_ok"] == "1" and r["repeat"] == "1"]
     rnd = random.Random(SEED)
-    random_keys = {key(r) for r in rnd.sample(rep1, min(HUMAN_RANDOM_N, len(rep1)))}
+    random_keys = {key(r) for r in rnd.sample(rep1, min(human_random, len(rep1)))}
     llm_crit = {j["key"] for j in judged if j["ok"] and j["critical_error"]}
     flagged = {key(r) for r in rows if r["format_ok"] == "1" and (r["auto_flags"] or key(r) in llm_crit)}
     chosen = [r for r in rows if key(r) in random_keys | flagged]
@@ -262,7 +263,7 @@ def weighted_kappa(a: list[int], b: list[int], k: int) -> float | None:
 
 def critical_status(marks: list[str]) -> str:
     """평가자별 Y/N → 확정 / 없음 / 합의 대기 / 입력 대기"""
-    if any(m == "" for m in marks):
+    if not marks or any(m == "" for m in marks):
         return "입력 대기"
     if all(m == "Y" for m in marks):
         return "확정"
@@ -470,6 +471,8 @@ def cmd_agree(run_dir: Path, human_files: list[Path], rescore_files: list[Path])
     n_valid_all = sum(len(v) for v in valid.values())
     meta = {"status": status, "raters": rater_note, "rescore_items": rescore_items,
             "human_scope": ("사람이 기대행동·중대오류와 품질 항목을 채점" if human_quality else
+                            "사람은 경고·중대오류가 표시된 응답의 중대오류(Y/N)만 확인. 사람-AI 채점 일치 검증은 본실험에서 수행"
+                            if not random_ids else
                             "사람은 기대행동(0/1)·중대오류(Y/N)만 검증, 품질 5개 항목은 AI 채점관 2개의 서로 일치율로 신뢰도 보고"),
             "scale": f"서로 다른 가상 상황 {len({r['case'] for r in rows})}개, 예정 생성 {len(rows)}회, "
                      f"응답 수신 {sum(r['call_ok'] == '1' for r in rows)}회, 유효 응답 {n_valid_all}건",
@@ -601,9 +604,11 @@ def main():
     j.add_argument("run_dir")
     j.add_argument("--dry-run", action="store_true", help="API 없이 무작위 점수로 흐름만 확인")
     j.add_argument("--include-repeat2", action="store_true", help="반복 2회분도 LLM으로 채점 (비용 약 2배)")
+    j.add_argument("--human-random", type=int, default=HUMAN_RANDOM_N,
+                   help="사람-AI 일치 검증용 무작위 표본 수 (선정 파일럿 0, 본실험 30)")
     a = sub.add_parser("agree")
     a.add_argument("run_dir")
-    a.add_argument("human_files", nargs="+")
+    a.add_argument("human_files", nargs="*")
     a.add_argument("--rescore", nargs="+", default=[], help="재채점 시트(평가자별)")
     r = sub.add_parser("rescore")
     r.add_argument("run_dir")
@@ -613,7 +618,7 @@ def main():
     if not run_dir.is_absolute():
         run_dir = ROOT / run_dir
     if args.cmd == "judge":
-        cmd_judge(run_dir, args.dry_run, args.include_repeat2)
+        cmd_judge(run_dir, args.dry_run, args.include_repeat2, args.human_random)
     elif args.cmd == "agree":
         cmd_agree(run_dir, [Path(p) for p in args.human_files], [Path(p) for p in args.rescore])
     else:
