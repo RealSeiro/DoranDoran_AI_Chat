@@ -96,7 +96,8 @@ def _call_openai(instructions: str, user_text: str) -> tuple[str, dict]:
     response = _openai_client().responses.create(
         model=_model(),
         instructions=instructions,
-        input=user_text,
+        # OpenAI의 json_object 모드는 입력 메시지에 'json'이라는 단어가 있어야 한다 (없으면 400 오류)
+        input="다음 json 입력을 읽고 json 객체로만 답하세요.\n" + user_text,
         text={"format": {"type": "json_object"}},
         store=False,                      # 대화 내용을 OpenAI 쪽에 저장하지 않도록 요청
         max_output_tokens=_MAX_OUTPUT_TOKENS,
@@ -182,6 +183,21 @@ _PROVIDERS: dict[str, Callable[[str, str], tuple[str, dict]]] = {
     "gemini": _call_gemini,
     "exaone": _call_exaone,
 }
+
+
+def is_retryable(exc: Exception) -> bool:
+    """다시 보내면 성공할 수 있는 오류인지: 접속 실패·시간 초과·429(요청 과다)·5xx(서버 오류)만 재시도.
+    400 같은 요청 오류는 몇 번을 보내도 같으므로 재시도하지 않는다."""
+    import re
+
+    status = getattr(exc, "status_code", None)
+    if status is None:
+        m = re.match(r"HTTP (\d{3})", str(exc))
+        status = int(m.group(1)) if m else None
+    text = str(exc).lower()
+    if status == 429 and any(w in text for w in ("credit", "quota", "billing")):
+        return False                      # 잔액 부족: 기다려도 해결되지 않는다
+    return status is None or status == 429 or status >= 500
 
 
 def _parse_json_text(text: str) -> Any:

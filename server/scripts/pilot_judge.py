@@ -144,7 +144,7 @@ def judge_one(row: dict, dry_run: bool) -> tuple[Verdict | None, dict, str]:
         except ValidationError as e:
             return None, dict(llm.last_metrics), f"형식 오류: {e.errors()[0]['msg']}"
         except Exception as e:
-            if llm.last_metrics.get("response_received") or attempt == 2:
+            if llm.last_metrics.get("response_received") or attempt == 2 or not llm.is_retryable(e):
                 return None, dict(llm.last_metrics), f"{type(e).__name__}: {str(e)[:150]}"
             time.sleep(3 * (attempt + 1))
     return None, {}, "알 수 없는 오류"

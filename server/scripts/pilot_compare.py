@@ -139,7 +139,7 @@ def call_with_retry(respond, history, context, dry_run: bool) -> tuple[dict | No
         except Exception as e:
             m = {} if dry_run else dict(llm.last_metrics)
             received = bool(m.get("response_received"))
-            if received or retries >= MAX_RETRIES:
+            if received or retries >= MAX_RETRIES or not llm.is_retryable(e):
                 return None, m, received, retries, f"{type(e).__name__}: {str(e)[:200]}"
             retries += 1
             time.sleep(3 * retries)
