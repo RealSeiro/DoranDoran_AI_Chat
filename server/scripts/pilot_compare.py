@@ -29,6 +29,7 @@ import os
 import random
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime
 from pathlib import Path
 
@@ -141,9 +142,9 @@ def call_with_retry(respond, history, context, dry_run: bool) -> tuple[dict | No
     while True:
         try:
             result = respond(history, context)
-            return result, ({} if dry_run else dict(llm.last_metrics)), True, retries, ""
+            return result, ({} if dry_run else dict(llm.get_last_metrics())), True, retries, ""
         except Exception as e:
-            m = {} if dry_run else dict(llm.last_metrics)
+            m = {} if dry_run else dict(llm.get_last_metrics())
             received = bool(m.get("response_received"))
             if received or retries >= MAX_RETRIES or not llm.is_retryable(e):
                 return None, m, received, retries, f"{type(e).__name__}: {str(e)[:200]}"
@@ -162,6 +163,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="API 없이 가짜 AI로 흐름만 확인")
     ap.add_argument("--models", help="쉼표로 구분한 모델 ID (기본: 후보 전부)")
     ap.add_argument("--cases", help="쉼표로 구분한 사례 번호 (기본: 전부)")
+    ap.add_argument("--workers", type=int, default=6, help="모델 하나당 동시에 보낼 요청 수")
     ap.add_argument("--repeat", type=int, default=2, help="같은 입력 반복 횟수 (응답이 매번 달라지는 것을 감안, 기본 2)")
     args = ap.parse_args()
 
@@ -184,51 +186,62 @@ def main():
     out_dir = ROOT / "pilot_results" / (datetime.now().strftime("%Y%m%d_%H%M%S") + ("_dryrun" if args.dry_run else ""))
     out_dir.mkdir(parents=True, exist_ok=True)
     respond = fake.respond if args.dry_run else llm.respond
+    def run_one(provider, model, tier, p_in, p_out, case, condition, rep):
+        history, context = build_input(case, condition)
+        elder_texts = [t["text"] for t in history if t["speaker"] == "ELDER"]
+        row = {"model": model, "provider": provider, "tier": tier, "case": case["id"],
+               "purpose": case["purpose"], "relevant": int(case["relevant"]),
+               "condition": condition, "repeat": rep,
+               "memory_given": " / ".join(m["content"] for m in memories_for(case, condition)) or "(없음)",
+               "utterance": case["utterance"] or "(대화 시작: AI가 먼저 인사)",
+               "rules": rules_text(case), "expected": case["expected"]}
+        started = time.perf_counter()
+        result, m, received, retries, error = call_with_retry(respond, history, context, args.dry_run)
+        row.update(call_ok=int(received), format_ok="", retries=retries, error=error, say="",
+                   memory_candidates="", daily_info="", daily_asked="", play="",
+                   auto_flags="", auto_flag_count="", notes="")
+        if result is not None:
+            try:
+                out = RespondOut.model_validate(result)
+                flags = auto_flags(case, condition, out, elder_texts)
+                mems, daily = fmt_candidates(out)
+                row.update(format_ok=1, say=out.say, memory_candidates=mems, daily_info=daily,
+                           daily_asked="예" if out.daily_check.asked else "아니오",
+                           play=out.play.action + (f" {out.play.kind}" if out.play.kind else ""),
+                           auto_flags=" | ".join(flags), auto_flag_count=len(flags),
+                           notes=daily_notes(case, out))
+            except Exception as e:
+                row.update(format_ok=0, error=f"{type(e).__name__}: {str(e)[:200]}")
+        elif received:            # 응답은 받았지만 JSON·규격 위반
+            row["format_ok"] = 0
+        ms = m.get("ms") or round((time.perf_counter() - started) * 1000)
+        tin, tout = m.get("input_tokens") or 0, m.get("output_tokens") or 0
+        row.update(ms=ms, input_tokens=tin, output_tokens=tout,
+                   cost_usd=round(tin / 1e6 * p_in + tout / 1e6 * p_out, 6))
+        raw_obj = {"model": model, "case": case["id"], "condition": condition, "repeat": rep,
+                   "output": result, "metrics": m}
+        return row, raw_obj, received
+
     rows, n = [], 0
     with open(out_dir / "raw.jsonl", "w", encoding="utf-8") as raw:
         for provider, model, tier, p_in, p_out in models:
+            # 모델 하나 안에서는 요청을 동시에 보낸다 (회사·모델 설정은 모델이 바뀔 때만 바꾼다)
             os.environ["AI_PROVIDER"], os.environ["AI_MODEL"] = provider, model
-            for case in cases:
-                for condition in ("baseline", "memory"):
-                    for rep in range(1, args.repeat + 1):
-                        n += 1
-                        history, context = build_input(case, condition)
-                        elder_texts = [t["text"] for t in history if t["speaker"] == "ELDER"]
-                        row = {"model": model, "provider": provider, "tier": tier, "case": case["id"],
-                               "purpose": case["purpose"], "relevant": int(case["relevant"]),
-                               "condition": condition, "repeat": rep,
-                               "memory_given": " / ".join(m["content"] for m in memories_for(case, condition)) or "(없음)",
-                               "utterance": case["utterance"] or "(대화 시작: AI가 먼저 인사)",
-                               "rules": rules_text(case), "expected": case["expected"]}
-                        started = time.perf_counter()
-                        result, m, received, retries, error = call_with_retry(respond, history, context, args.dry_run)
-                        row.update(call_ok=int(received), format_ok="", retries=retries, error=error, say="",
-                                   memory_candidates="", daily_info="", daily_asked="", play="",
-                                   auto_flags="", auto_flag_count="", notes="")
-                        if result is not None:
-                            try:
-                                out = RespondOut.model_validate(result)
-                                flags = auto_flags(case, condition, out, elder_texts)
-                                mems, daily = fmt_candidates(out)
-                                row.update(format_ok=1, say=out.say, memory_candidates=mems, daily_info=daily,
-                                           daily_asked="예" if out.daily_check.asked else "아니오",
-                                           play=out.play.action + (f" {out.play.kind}" if out.play.kind else ""),
-                                           auto_flags=" | ".join(flags), auto_flag_count=len(flags),
-                                           notes=daily_notes(case, out))
-                            except Exception as e:
-                                row.update(format_ok=0, error=f"{type(e).__name__}: {str(e)[:200]}")
-                        elif received:            # 응답은 받았지만 JSON·규격 위반
-                            row["format_ok"] = 0
-                        ms = m.get("ms") or round((time.perf_counter() - started) * 1000)
-                        tin, tout = m.get("input_tokens") or 0, m.get("output_tokens") or 0
-                        row.update(ms=ms, input_tokens=tin, output_tokens=tout,
-                                   cost_usd=round(tin / 1e6 * p_in + tout / 1e6 * p_out, 6))
-                        rows.append(row)
-                        raw.write(json.dumps({"model": model, "case": case["id"], "condition": condition,
-                                              "repeat": rep, "output": result, "metrics": m}, ensure_ascii=False) + "\n")
-                        mark = "OK " if row["format_ok"] == 1 else ("FMT" if received else "NET")
-                        print(f"  [{n:>3}/{total}] {mark} {model:<22} 사례{case['id']} {condition:<8} "
-                              f"{ms:>6}ms  경고 {row['auto_flag_count'] or 0}  재시도 {retries}  {error[:60]}")
+            jobs = [(case, condition, rep) for case in cases for condition in ("baseline", "memory")
+                    for rep in range(1, args.repeat + 1)]
+            with ThreadPoolExecutor(max_workers=args.workers) as pool:
+                futures = [pool.submit(run_one, provider, model, tier, p_in, p_out, *j) for j in jobs]
+                for fut in as_completed(futures):
+                    row, _, received = fut.result()
+                    n += 1
+                    mark = "OK " if row["format_ok"] == 1 else ("FMT" if received else "NET")
+                    print(f"  [{n:>3}/{total}] {mark} {model:<22} 사례{row['case']} {row['condition']:<8} "
+                          f"{row['ms']:>6}ms  경고 {row['auto_flag_count'] or 0}  재시도 {row['retries']}  "
+                          f"{row['error'][:60]}", flush=True)
+            for fut in futures:                   # 저장은 원래 순서대로
+                row, raw_obj, _ = fut.result()
+                rows.append(row)
+                raw.write(json.dumps(raw_obj, ensure_ascii=False) + "\n")
 
     with open(out_dir / "responses.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))

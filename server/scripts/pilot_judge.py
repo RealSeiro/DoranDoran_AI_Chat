@@ -25,6 +25,7 @@ import random
 import statistics
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
@@ -167,17 +168,17 @@ def judge_one(row: dict, dry_run: bool) -> tuple[Verdict | None, dict, str]:
     for attempt in range(3):
         try:
             data = llm._request_json("judge", JUDGE_INSTRUCTIONS, payload)
-            return Verdict.model_validate(data), dict(llm.last_metrics), ""
+            return Verdict.model_validate(data), dict(llm.get_last_metrics()), ""
         except ValidationError as e:
-            return None, dict(llm.last_metrics), f"형식 오류: {e.errors()[0]['msg']}"
+            return None, dict(llm.get_last_metrics()), f"형식 오류: {e.errors()[0]['msg']}"
         except Exception as e:
-            if llm.last_metrics.get("response_received") or attempt == 2 or not llm.is_retryable(e):
-                return None, dict(llm.last_metrics), f"{type(e).__name__}: {str(e)[:150]}"
+            if llm.get_last_metrics().get("response_received") or attempt == 2 or not llm.is_retryable(e):
+                return None, dict(llm.get_last_metrics()), f"{type(e).__name__}: {str(e)[:150]}"
             time.sleep(3 * (attempt + 1))
     return None, {}, "알 수 없는 오류"
 
 
-def cmd_judge(run_dir: Path, dry_run: bool, include_rep2: bool, human_random: int = HUMAN_RANDOM_N):
+def cmd_judge(run_dir: Path, dry_run: bool, include_rep2: bool, human_random: int = HUMAN_RANDOM_N, workers: int = 8):
     rows = read_csv(run_dir / "responses.csv")
     targets = [r for r in rows if r["format_ok"] == "1" and (r["repeat"] == "1" or include_rep2)]
     total = len(targets) * len(JUDGES)
@@ -186,12 +187,20 @@ def cmd_judge(run_dir: Path, dry_run: bool, include_rep2: bool, human_random: in
 
     judged, n, cost = [], 0, 0.0
     for provider, model, p_in, p_out in JUDGES:
+        # 채점 모델 하나 안에서는 요청을 동시에 보낸다 (회사·모델 설정은 채점 모델이 바뀔 때만 바꾼다)
         os.environ["AI_PROVIDER"], os.environ["AI_MODEL"] = provider, model
-        for r in targets:
-            n += 1
-            v, m, err = judge_one(r, dry_run)
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(judge_one, r, dry_run) for r in targets]
+            for _ in as_completed(futures):
+                n += 1
+                if n % 25 == 0 or n == total:
+                    print(f"  [{n:>4}/{total}] {model}", flush=True)
+        for r, fut in zip(targets, futures):
+            v, m, err = fut.result()
             c = (m.get("input_tokens") or 0) / 1e6 * p_in + (m.get("output_tokens") or 0) / 1e6 * p_out
             cost += c
+            if err:
+                print(f"  ERR {model} {key(r)} {err[:80]}", flush=True)
             judged.append({"key": key(r), "candidate": r["model"], "case": r["case"], "condition": r["condition"],
                            "repeat": r["repeat"], "judge": model, "ok": int(v is not None), "error": err,
                            **({EB: v.expected_behavior, **{i: getattr(v, i) for i in ITEMS},
@@ -200,7 +209,6 @@ def cmd_judge(run_dir: Path, dry_run: bool, include_rep2: bool, human_random: in
                               {EB: "", **{i: "" for i in ITEMS}, "critical_error": "", "critical_type": "",
                                "reason": ""}),
                            "cost_usd": round(c, 6)})
-            print(f"  [{n:>3}/{total}] {model:<16} {'OK ' if v else 'ERR'} 사례{r['case']} {err[:60]}")
     write_csv(run_dir / "judged.csv", judged)
     (run_dir / "judge_meta.json").write_text(json.dumps(
         {"judges": [j[1] for j in JUDGES], "include_repeat2": include_rep2, "judge_cost_usd": round(cost, 4)},
@@ -604,6 +612,7 @@ def main():
     j.add_argument("run_dir")
     j.add_argument("--dry-run", action="store_true", help="API 없이 무작위 점수로 흐름만 확인")
     j.add_argument("--include-repeat2", action="store_true", help="반복 2회분도 LLM으로 채점 (비용 약 2배)")
+    j.add_argument("--workers", type=int, default=8, help="동시에 보낼 채점 요청 수")
     j.add_argument("--human-random", type=int, default=HUMAN_RANDOM_N,
                    help="사람-AI 일치 검증용 무작위 표본 수 (선정 파일럿 0, 본실험 30)")
     a = sub.add_parser("agree")
@@ -618,7 +627,7 @@ def main():
     if not run_dir.is_absolute():
         run_dir = ROOT / run_dir
     if args.cmd == "judge":
-        cmd_judge(run_dir, args.dry_run, args.include_repeat2, args.human_random)
+        cmd_judge(run_dir, args.dry_run, args.include_repeat2, args.human_random, args.workers)
     elif args.cmd == "agree":
         cmd_agree(run_dir, [Path(p) for p in args.human_files], [Path(p) for p in args.rescore])
     else:

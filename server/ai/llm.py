@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from functools import lru_cache
 from typing import Any, Callable
@@ -61,7 +62,14 @@ _TIMEOUT_SEC = 60.0
 _MAX_OUTPUT_TOKENS = 4000
 
 # 마지막 호출의 측정값 (비교 실험 스크립트가 읽어 간다). 대화 내용은 담지 않는다.
-last_metrics: dict[str, Any] = {}
+# 실험 스크립트가 여러 호출을 동시에 보내므로 스레드마다 따로 둔다.
+_local = threading.local()
+
+
+def get_last_metrics() -> dict[str, Any]:
+    if not hasattr(_local, "metrics"):
+        _local.metrics = {}
+    return _local.metrics
 
 
 # ─────────────────────────── 설정 ───────────────────────────
@@ -220,6 +228,7 @@ def _request_json(task: str, instructions: str, payload: dict[str, Any]) -> dict
     if call is None:
         raise RuntimeError(f"지원하지 않는 AI_PROVIDER입니다: {provider} (가능: {', '.join(_PROVIDERS)})")
 
+    last_metrics = get_last_metrics()
     last_metrics.clear()
     last_metrics.update(task=task, provider=provider, model=_model())
     started = time.perf_counter()
