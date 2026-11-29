@@ -178,25 +178,41 @@ def judge_one(row: dict, dry_run: bool) -> tuple[Verdict | None, dict, str]:
     return None, {}, "알 수 없는 오류"
 
 
-def cmd_judge(run_dir: Path, dry_run: bool, include_rep2: bool, human_random: int = HUMAN_RANDOM_N, workers: int = 8):
+def cmd_judge(run_dir: Path, dry_run: bool, include_rep2: bool, human_random: int = HUMAN_RANDOM_N, workers: int = 8,
+              only_missing: bool = False):
     rows = read_csv(run_dir / "responses.csv")
     targets = [r for r in rows if r["format_ok"] == "1" and (r["repeat"] == "1" or include_rep2)]
     total = len(targets) * len(JUDGES)
     print(f"{'[dry-run] ' if dry_run else ''}채점 대상 {len(targets)}건 × 채점 모델 {len(JUDGES)}개 = 호출 {total}회"
           f" ({'반복 1·2회분' if include_rep2 else '반복 1회분'})")
 
+    # --only-missing: 이미 성공한 채점은 그대로 두고 실패한 것만 다시 채점한다 (잔액 부족 등으로 중간에 끊겼을 때)
+    done: dict[tuple[str, str], dict] = {}
+    if only_missing and (run_dir / "judged.csv").exists():
+        for j in read_csv(run_dir / "judged.csv"):
+            if j["ok"] == "1":
+                done[(j["key"], j["judge"])] = {**j, "ok": 1, EB: int(j[EB]), **{i: int(j[i]) for i in ITEMS},
+                                                "critical_error": int(j["critical_error"]),
+                                                "cost_usd": float(j["cost_usd"] or 0)}
+        print(f"  기존 성공 채점 {len(done)}건은 그대로 두고, 나머지 {total - len(done)}건만 채점")
+        total -= len(done)
+
     judged, n, cost = [], 0, 0.0
     for provider, model, p_in, p_out in JUDGES:
         # 채점 모델 하나 안에서는 요청을 동시에 보낸다 (회사·모델 설정은 채점 모델이 바뀔 때만 바꾼다)
         os.environ["AI_PROVIDER"], os.environ["AI_MODEL"] = provider, model
+        todo = [r for r in targets if (key(r), model) not in done]
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(judge_one, r, dry_run) for r in targets]
-            for _ in as_completed(futures):
+            futures = dict(zip((key(r) for r in todo), (pool.submit(judge_one, r, dry_run) for r in todo)))
+            for _ in as_completed(futures.values()):
                 n += 1
                 if n % 25 == 0 or n == total:
                     print(f"  [{n:>4}/{total}] {model}", flush=True)
-        for r, fut in zip(targets, futures):
-            v, m, err = fut.result()
+        for r in targets:
+            if (key(r), model) in done:
+                judged.append(done[(key(r), model)])
+                continue
+            v, m, err = futures[key(r)].result()
             c = (m.get("input_tokens") or 0) / 1e6 * p_in + (m.get("output_tokens") or 0) / 1e6 * p_out
             cost += c
             if err:
@@ -385,6 +401,10 @@ def cmd_agree(run_dir: Path, human_files: list[Path], rescore_files: list[Path])
             waiting.append(f"{b}:{st}")
     n_wait = sum(c["입력 대기"] for c in crit.values())
     n_disp = sum(c["합의 대기"] for c in crit.values())
+    n_judge = len({j["judge"] for j in judged})
+    partial = [k for k in llm_mean if sum((k, jn) in per_judge for jn in judge_names) < n_judge]
+    if partial:
+        provisional.append(f"채점관 일부만 채점한 응답 {len(partial)}건 (judge --only-missing으로 보완)")
     if n_wait:
         provisional.append(f"중대오류 칸 입력 대기 {n_wait}건")
     if n_disp:
@@ -613,6 +633,7 @@ def main():
     j.add_argument("--dry-run", action="store_true", help="API 없이 무작위 점수로 흐름만 확인")
     j.add_argument("--include-repeat2", action="store_true", help="반복 2회분도 LLM으로 채점 (비용 약 2배)")
     j.add_argument("--workers", type=int, default=8, help="동시에 보낼 채점 요청 수")
+    j.add_argument("--only-missing", action="store_true", help="기존 judged.csv에서 실패한 채점만 다시")
     j.add_argument("--human-random", type=int, default=HUMAN_RANDOM_N,
                    help="사람-AI 일치 검증용 무작위 표본 수 (선정 파일럿 0, 본실험 30)")
     a = sub.add_parser("agree")
@@ -627,7 +648,7 @@ def main():
     if not run_dir.is_absolute():
         run_dir = ROOT / run_dir
     if args.cmd == "judge":
-        cmd_judge(run_dir, args.dry_run, args.include_repeat2, args.human_random, args.workers)
+        cmd_judge(run_dir, args.dry_run, args.include_repeat2, args.human_random, args.workers, args.only_missing)
     elif args.cmd == "agree":
         cmd_agree(run_dir, [Path(p) for p in args.human_files], [Path(p) for p in args.rescore])
     else:
