@@ -1,0 +1,8 @@
+{
+  "judges": [
+    "claude-opus-5-5",
+    "gpt-6.2-sol"
+  ],
+  "include_repeat2": false,
+  "judge_cost_usd": 0.5509
+}
