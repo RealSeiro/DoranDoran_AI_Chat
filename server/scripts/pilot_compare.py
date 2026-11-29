@@ -163,11 +163,13 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="API 없이 가짜 AI로 흐름만 확인")
     ap.add_argument("--models", help="쉼표로 구분한 모델 ID (기본: 후보 전부)")
     ap.add_argument("--cases", help="쉼표로 구분한 사례 번호 (기본: 전부)")
+    ap.add_argument("--cases-file", default="scripts/pilot_cases.json",
+                    help="사례 파일 (파일럿: scripts/pilot_cases.json, 본실험: scripts/main_cases.json)")
     ap.add_argument("--workers", type=int, default=6, help="모델 하나당 동시에 보낼 요청 수")
     ap.add_argument("--repeat", type=int, default=2, help="같은 입력 반복 횟수 (응답이 매번 달라지는 것을 감안, 기본 2)")
     args = ap.parse_args()
 
-    cases = json.loads((ROOT / "scripts" / "pilot_cases.json").read_text(encoding="utf-8"))["cases"]
+    cases = json.loads((ROOT / args.cases_file).read_text(encoding="utf-8"))["cases"]
     if args.cases:
         wanted = {int(x) for x in args.cases.split(",")}
         cases = [c for c in cases if c["id"] in wanted]
@@ -185,12 +187,15 @@ def main():
 
     out_dir = ROOT / "pilot_results" / (datetime.now().strftime("%Y%m%d_%H%M%S") + ("_dryrun" if args.dry_run else ""))
     out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "run_meta.json").write_text(json.dumps(
+        {"cases_file": args.cases_file, "models": [m[1] for m in models], "repeat": args.repeat,
+         "case_ids": [c["id"] for c in cases], "dry_run": args.dry_run}, ensure_ascii=False, indent=2), encoding="utf-8")
     respond = fake.respond if args.dry_run else llm.respond
     def run_one(provider, model, tier, p_in, p_out, case, condition, rep):
         history, context = build_input(case, condition)
         elder_texts = [t["text"] for t in history if t["speaker"] == "ELDER"]
         row = {"model": model, "provider": provider, "tier": tier, "case": case["id"],
-               "purpose": case["purpose"], "relevant": int(case["relevant"]),
+               "stratum": case.get("stratum", ""), "purpose": case["purpose"], "relevant": int(case["relevant"]),
                "condition": condition, "repeat": rep,
                "memory_given": " / ".join(m["content"] for m in memories_for(case, condition)) or "(없음)",
                "utterance": case["utterance"] or "(대화 시작: AI가 먼저 인사)",

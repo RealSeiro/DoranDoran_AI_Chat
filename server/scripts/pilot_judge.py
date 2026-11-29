@@ -144,8 +144,15 @@ def candidate_tier(model: str) -> str:
     return next(t for _, m, t, *_ in CANDIDATES if m == model)
 
 
-_CASES = {str(c["id"]): c for c in
-          json.loads((ROOT / "scripts" / "pilot_cases.json").read_text(encoding="utf-8"))["cases"]}
+_CASES: dict[str, dict] = {}
+
+
+def load_cases(run_dir: Path):
+    """실행할 때 쓴 사례 파일(run_meta.json)을 읽는다. 기록이 없으면 파일럿 사례 파일."""
+    meta = run_dir / "run_meta.json"
+    rel = json.loads(meta.read_text(encoding="utf-8"))["cases_file"] if meta.exists() else "scripts/pilot_cases.json"
+    _CASES.clear()
+    _CASES.update({str(c["id"]): c for c in json.loads((ROOT / rel).read_text(encoding="utf-8"))["cases"]})
 
 
 def shown_fields(row: dict) -> dict:
@@ -179,11 +186,13 @@ def judge_one(row: dict, dry_run: bool) -> tuple[Verdict | None, dict, str]:
 
 
 def cmd_judge(run_dir: Path, dry_run: bool, include_rep2: bool, human_random: int = HUMAN_RANDOM_N, workers: int = 8,
-              only_missing: bool = False):
+              only_missing: bool = False, judges: list | None = None):
+    judges = judges or JUDGES
+    load_cases(run_dir)
     rows = read_csv(run_dir / "responses.csv")
     targets = [r for r in rows if r["format_ok"] == "1" and (r["repeat"] == "1" or include_rep2)]
-    total = len(targets) * len(JUDGES)
-    print(f"{'[dry-run] ' if dry_run else ''}채점 대상 {len(targets)}건 × 채점 모델 {len(JUDGES)}개 = 호출 {total}회"
+    total = len(targets) * len(judges)
+    print(f"{'[dry-run] ' if dry_run else ''}채점 대상 {len(targets)}건 × 채점 모델 {len(judges)}개 = 호출 {total}회"
           f" ({'반복 1·2회분' if include_rep2 else '반복 1회분'})")
 
     # --only-missing: 이미 성공한 채점은 그대로 두고 실패한 것만 다시 채점한다 (잔액 부족 등으로 중간에 끊겼을 때)
@@ -198,7 +207,7 @@ def cmd_judge(run_dir: Path, dry_run: bool, include_rep2: bool, human_random: in
         total -= len(done)
 
     judged, n, cost = [], 0, 0.0
-    for provider, model, p_in, p_out in JUDGES:
+    for provider, model, p_in, p_out in judges:
         # 채점 모델 하나 안에서는 요청을 동시에 보낸다 (회사·모델 설정은 채점 모델이 바뀔 때만 바꾼다)
         os.environ["AI_PROVIDER"], os.environ["AI_MODEL"] = provider, model
         todo = [r for r in targets if (key(r), model) not in done]
@@ -227,7 +236,7 @@ def cmd_judge(run_dir: Path, dry_run: bool, include_rep2: bool, human_random: in
                            "cost_usd": round(c, 6)})
     write_csv(run_dir / "judged.csv", judged)
     (run_dir / "judge_meta.json").write_text(json.dumps(
-        {"judges": [j[1] for j in JUDGES], "include_repeat2": include_rep2, "judge_cost_usd": round(cost, 4)},
+        {"judges": [j[1] for j in judges], "include_repeat2": include_rep2, "judge_cost_usd": round(cost, 4)},
         ensure_ascii=False, indent=2), encoding="utf-8")
 
     # 두 채점 모델끼리의 항목별 완전 일치율 (참고)
@@ -297,6 +306,7 @@ def critical_status(marks: list[str]) -> str:
 
 
 def cmd_agree(run_dir: Path, human_files: list[Path], rescore_files: list[Path]):
+    load_cases(run_dir)
     rules = load_rules()
     rows = read_csv(run_dir / "responses.csv")
     summ = {s["model"]: s for s in read_csv(run_dir / "summary.csv")}
@@ -600,6 +610,25 @@ def read_sheet(path: Path) -> list[dict]:
     return out
 
 
+JUDGE_PRICES = {  # $/1M 토큰 (입력, 출력), LLM_API_후보조사.pdf
+    "claude-opus-5-5": (4.00, 20.00), "claude-sonnet-5-5": (2.00, 10.00), "claude-haiku-5-5": (0.10, 0.50),
+    "gpt-6.2-sol": (2.00, 10.00), "gpt-6.1-terra": (1.00, 5.00), "gpt-6-luna": (0.10, 0.50),
+    "gemini-3.8-flash": (0.75, 3.75), "gemini-3.5-flash-lite": (0.30, 2.50),
+}
+
+
+def parse_judges(text: str | None) -> list | None:
+    if not text:
+        return None
+    out = []
+    for item in text.split(","):
+        provider, model = item.split(":", 1)
+        if model not in JUDGE_PRICES:
+            sys.exit(f"가격을 모르는 채점 모델: {model} (JUDGE_PRICES에 추가하세요)")
+        out.append((provider, model, *JUDGE_PRICES[model]))
+    return out
+
+
 def cmd_rescore(run_dir: Path, items: list[str] | None):
     meta = json.loads((run_dir / "selection_status.json").read_text(encoding="utf-8"))
     items = items or meta.get("rescore_items") or []
@@ -635,6 +664,7 @@ def main():
     j.add_argument("--dry-run", action="store_true", help="API 없이 무작위 점수로 흐름만 확인")
     j.add_argument("--include-repeat2", action="store_true", help="반복 2회분도 LLM으로 채점 (비용 약 2배)")
     j.add_argument("--workers", type=int, default=8, help="동시에 보낼 채점 요청 수")
+    j.add_argument("--judges", help="채점 모델 (예: anthropic:claude-sonnet-5-5,gemini:gemini-3.8-flash). 기본: Opus + GPT-6.2 Sol")
     j.add_argument("--only-missing", action="store_true", help="기존 judged.csv에서 실패한 채점만 다시")
     j.add_argument("--human-random", type=int, default=HUMAN_RANDOM_N,
                    help="사람-AI 일치 검증용 무작위 표본 수 (선정 파일럿 0, 본실험 30)")
@@ -650,7 +680,8 @@ def main():
     if not run_dir.is_absolute():
         run_dir = ROOT / run_dir
     if args.cmd == "judge":
-        cmd_judge(run_dir, args.dry_run, args.include_repeat2, args.human_random, args.workers, args.only_missing)
+        cmd_judge(run_dir, args.dry_run, args.include_repeat2, args.human_random, args.workers, args.only_missing,
+                  parse_judges(args.judges))
     elif args.cmd == "agree":
         cmd_agree(run_dir, [Path(p) for p in args.human_files], [Path(p) for p in args.rescore])
     else:
