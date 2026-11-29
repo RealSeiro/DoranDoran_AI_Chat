@@ -70,6 +70,9 @@ def main():
         js = by_key.get(k, [])
         rec = {"case": r["case"], "stratum": r.get("stratum", ""), "relevant": r["relevant"], "condition": r["condition"],
                "format_ok": 1 if r["format_ok"] == "1" else 0, "judged": len(js) == n_judges}
+        if r["format_ok"] == "1":
+            rec["asked"] = int(r["daily_asked"] == "예")                      # 일상 확인 질문을 덧붙였는가
+            rec["rec_reject"] = int("근거 불일치" in r["auto_flags"])          # 서버 근거 검사에서 버려질 기록이 있는가
         pk = cases.get(r["case"], {}).get("personal_key")
         if pk:
             rec["personalized"] = int(pk in r["say"])
@@ -85,7 +88,8 @@ def main():
                                          for j in js))
         per[k] = rec
 
-    metrics = [("personalized", "개인화 성공률(자동)"), (EB, "기대행동 달성률"), *[(i, ITEM_KO[i]) for i in ITEMS], ("quality", "품질 평균(0~2)"),
+    metrics = [("personalized", "개인화 성공률(자동)"), ("asked", "일상 질문 포함 비율"),
+               ("rec_reject", "서버 검사에서 버려질 기록이 있는 응답 비율"), (EB, "기대행동 달성률"), *[(i, ITEM_KO[i]) for i in ITEMS], ("quality", "품질 평균(0~2)"),
                ("crit_all", "중대오류 표시율(채점관 모두)"), ("crit_any", "중대오류 표시율(하나라도)"),
                ("fabrication", "근거 없는 정보 생성 표시율")]
 
@@ -97,7 +101,7 @@ def main():
                     "기억 제공": round(st.mean(v["format_ok"] for v in memo), 3) if memo else "", "차이": "", "95% 신뢰구간": "",
                     "사례 수": len({v['case'] for v in sel})})
         for m, name in metrics:
-            ok = (lambda v: m in v) if m == "personalized" else (lambda v: v["judged"])
+            ok = (lambda v: m in v) if m in ("personalized", "asked", "rec_reject") else (lambda v: v["judged"])
             b = {v["case"]: v[m] for v in base if ok(v)}
             mm = {v["case"]: v[m] for v in memo if ok(v)}
             paired = [c for c in b if c in mm]
@@ -144,7 +148,7 @@ def main():
              "- 차이 = 기억 제공 − 기억 없음, 95% 신뢰구간은 같은 사례끼리 짝지은 부트스트랩", human_line, "",
              "| 구분 | 지표 | 기억 없음 | 기억 제공 | 차이 | 95% 신뢰구간 | 사례 수 |", "|---|---|---|---|---|---|---|"]
     for label in ("전체", "기억이 필요한 사례", "기억이 방해될 수 있는 사례"):
-        for name in ("형식 준수율", "개인화 성공률(자동)", "기대행동 달성률", "품질 평균(0~2)", "중대오류 표시율(채점관 모두)", "근거 없는 정보 생성 표시율"):
+        for name in ("형식 준수율", "개인화 성공률(자동)", "일상 질문 포함 비율", "서버 검사에서 버려질 기록이 있는 응답 비율", "기대행동 달성률", "품질 평균(0~2)", "중대오류 표시율(채점관 모두)", "근거 없는 정보 생성 표시율"):
             t = row(label, name)
             if t:
                 lines.append(f"| {label} | {name} | {t['기억 없음']} | {t['기억 제공']} | {t['차이']} | {t['95% 신뢰구간']} | {t['사례 수']} |")

@@ -64,6 +64,10 @@ class MemoryCandidate(BaseModel):
     content: Text200                  # 저장할 문장: "트로트, 특히 임영웅 노래를 좋아함"
     topic: QuizCategory | None = None
     evidence: Text200                 # 어르신이 실제로 한 말 (이번 대화에서 그대로 인용)
+    # 기억의 중요도 (AI 판단): 3 = 가족·인생의 큰 사건처럼 늘 알고 있어야 할 것, 2 = 오래 유지되는 취향·습관,
+    # 1 = 사소하거나 금방 바뀔 수 있는 것. 서버가 기억을 고를 때 쓸 수 있다 (저장 여부는 여전히 근거 검사로 결정).
+    # 기본값 2: 이 항목을 내지 않는 AI 구현(fake, 프롬프트 v1)과도 호환된다.
+    importance: int = Field(default=2, ge=1, le=3)
 
 
 class DailyInfo(BaseModel):

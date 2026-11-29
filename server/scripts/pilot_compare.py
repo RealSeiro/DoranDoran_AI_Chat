@@ -153,7 +153,7 @@ def call_with_retry(respond, history, context, dry_run: bool) -> tuple[dict | No
 
 
 def fmt_candidates(out: RespondOut) -> tuple[str, str]:
-    mems = "\n".join(f"[{m.kind}] {m.content}  ← 근거: \"{m.evidence}\"" for m in out.memory_candidates)
+    mems = "\n".join(f"[{m.kind}·중요도{m.importance}] {m.content}  ← 근거: \"{m.evidence}\"" for m in out.memory_candidates)
     daily = "\n".join(f"[{d.category}] {d.content}  ← 근거: \"{d.evidence}\"" for d in out.daily_info)
     return mems or "(없음)", daily or "(없음)"
 
@@ -166,6 +166,7 @@ def main():
     ap.add_argument("--cases-file", default="scripts/pilot_cases.json",
                     help="사례 파일 (파일럿: scripts/pilot_cases.json, 본실험: scripts/main_cases.json)")
     ap.add_argument("--workers", type=int, default=6, help="모델 하나당 동시에 보낼 요청 수")
+    ap.add_argument("--prompt-version", default="v1", help="AI 프롬프트 버전 (파일럿·본실험 1차는 v1, 보완판은 v2)")
     ap.add_argument("--repeat", type=int, default=2, help="같은 입력 반복 횟수 (응답이 매번 달라지는 것을 감안, 기본 2)")
     args = ap.parse_args()
 
@@ -186,9 +187,10 @@ def main():
           f" = 호출 {total}회")
 
     out_dir = ROOT / "pilot_results" / (datetime.now().strftime("%Y%m%d_%H%M%S") + ("_dryrun" if args.dry_run else ""))
+    os.environ["AI_PROMPT_VERSION"] = args.prompt_version
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "run_meta.json").write_text(json.dumps(
-        {"cases_file": args.cases_file, "models": [m[1] for m in models], "repeat": args.repeat,
+        {"cases_file": args.cases_file, "prompt_version": args.prompt_version, "models": [m[1] for m in models], "repeat": args.repeat,
          "case_ids": [c["id"] for c in cases], "dry_run": args.dry_run}, ensure_ascii=False, indent=2), encoding="utf-8")
     respond = fake.respond if args.dry_run else llm.respond
     def run_one(provider, model, tier, p_in, p_out, case, condition, rep):
