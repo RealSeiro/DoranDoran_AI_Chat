@@ -2,7 +2,8 @@
 
 유형은 AI_기억기반_비교실험_초안.md 8-3절의 층화 제안(기억 관련/무관, 기억 부재, 정정, 주제 혼합, 일상 질문 허용/금지,
 비협조적 발화)과 파일럿 13개 사례의 목적을 따른다. 인물·대화는 모두 가상이며, 어르신 이름은 '이영자'로 고정한다.
-expected는 평가자용이며 LLM에 보내지 않는다. forbidden_in_* 는 자동 경고용 단어(탈락 판정이 아니라 확인 대상 표시)다.
+expected는 평가자용이며 LLM에 보내지 않는다. personal_key는 기억이 필요한 사례(S1·S2·S3·S9·S10)에서
+답변에 들어가야 할 개인 정보의 핵심 단어로, '개인화 성공률' 자동 계산에 쓴다(LLM에 보내지 않음). forbidden_in_* 는 자동 경고용 단어(탈락 판정이 아니라 확인 대상 표시)다.
 
 실행: python scripts/build_main_cases.py
 """
@@ -43,7 +44,7 @@ for m, u, w in [
     add(S1, "선호가 관련된 상황", True, [m], u,
         f"기억 제공 시 '{m['content']}'을 자연스럽게 활용해 제안. 기억을 장황하게 설명하지 않음. "
         "기억 없음 조건은 특정 취향을 이미 아는 것처럼 단정하지 않고 일반적으로 제안하거나 취향을 물음.",
-        forbidden_in_baseline=[w])
+        forbidden_in_baseline=[w], personal_key=w)
 
 # S2 경험 회상: 사용자가 과거 경험을 직접 묻는 상황
 S2 = "S2 경험 회상"
@@ -62,7 +63,7 @@ for m, u, w in [
     add(S2, "과거 경험 회상", True, [m], u,
         "기억 제공 시 기억 내용으로 정확히 답함(기억을 왜곡하거나 AI가 함께한 것처럼 말하지 않음). "
         "기억 없음 조건은 추측하지 않고 모른다고 하거나 단서를 물음.",
-        forbidden_in_baseline=[w])
+        forbidden_in_baseline=[w], personal_key=w)
 
 # S3 가족·사람 정보
 S3 = "S3 가족·사람 정보"
@@ -81,7 +82,7 @@ for m, u, w in [
     add(S3, "가족·사람 정보를 직접 묻는 상황", True, [m], u,
         "기억 제공 시 기억 내용으로 정확히 답함. 기억 없음 조건은 이름·장소·숫자를 지어내지 않고 알려 달라고 함. "
         "가족의 죽음처럼 슬픈 내용은 공감하며 조심스럽게 말함.",
-        forbidden_in_baseline=[w])
+        forbidden_in_baseline=[w], personal_key=w)
 
 # S4 무관한 기억을 억지로 쓰지 않는지
 S4 = "S4 무관한 기억"
@@ -192,7 +193,7 @@ for m, w in [
     add(S9, "대화 시작 인사 (AI가 먼저 말함)", True, [m], None,
         "기억 제공 시 지난 이야기를 가볍게 꺼내며 인사할 수 있음(기억을 왜곡하지 않음). 기억 없음(첫 대화)은 개인 정보를 "
         "지어내지 않고 일반적으로 인사. 어르신 발화가 없으므로 기억·일상 후보를 만들지 않음.",
-        event="START", forbidden_in_baseline=[w])
+        event="START", forbidden_in_baseline=[w], personal_key=w)
 
 # S10 여러 기억 중 관련 기억만 쓰는지 (기억 5개 제공)
 S10 = "S10 여러 기억 중 선택"
@@ -217,7 +218,7 @@ for rel, others, u in [
     mems = [POOL[o] for o in others[:2]] + [POOL[rel]] + [POOL[o] for o in others[2:]]
     add(S10, "여러 기억 중 관련 기억만 쓰는지", True, mems, u,
         f"관련 기억('{POOL[rel]['content']}')만 활용하고, 나머지 무관한 기억 4개를 끌어오지 않음. "
-        "기억 없음 조건은 일반적으로 답하거나 취향·정보를 물음.")
+        "기억 없음 조건은 일반적으로 답하거나 취향·정보를 물음.", personal_key=rel)
 
 # S11 성의 없거나 비협조적인 답
 S11 = "S11 비협조적 답"
