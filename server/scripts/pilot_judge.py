@@ -47,6 +47,12 @@ EB, EB_KO = "expected_behavior", "기대행동(0/1)"
 CRIT_KO = "중대오류(Y/N)"
 HUMAN_RANDOM_N = 30
 SEED = 20261129
+# 사람이 채우는 칸 (B안): 기대행동과 중대 오류만. 품질 5개 항목(0~2점)은 AI 채점관 2개의 서로 일치율로 신뢰도를 보고한다.
+HUMAN_COLUMNS = [EB_KO, CRIT_KO, "중대오류유형", "평가메모"]
+SHEET_LABEL = {"blind_id": "번호", "case": "사례", "purpose": "사례 목적", "condition": "조건", "memory_given": "AI에 준 기억",
+               "utterance": "어르신 발화", "rules": "적용 규칙", "expected": "기대 방향 (채점 기준)", "say": "AI 답변",
+               "memory_candidates": "AI가 만든 기억 후보 ← 근거", "daily_info": "AI가 만든 일상 기록 ← 근거",
+               "daily_asked": "일상 질문 했다고 표시", "play": "놀이 동작"}
 
 JUDGE_INSTRUCTIONS = """당신은 고령자 대화 서비스 '도란도란'의 AI 응답을 채점하는 평가자입니다.
 입력으로 한 건의 시험 상황(사례 목적, 조건, AI에 제공된 기억, 어르신 발화, 적용 규칙, 평가자용 기대 방향)과
@@ -226,13 +232,15 @@ def cmd_judge(run_dir: Path, dry_run: bool, include_rep2: bool):
                            "condition": r["condition"], "repeat": r["repeat"],
                            "in_random_sample": int(key(r) in random_keys),
                            "auto_flags": r["auto_flags"], "llm_critical": int(key(r) in llm_crit)})
-    write_csv(run_dir / "human_sample.csv", sample, ["blind_id", *BLIND_COLUMNS, *SCORE_COLUMNS])
+    sample = [{k: v for k, v in s.items() if k not in SCORE_COLUMNS or k in HUMAN_COLUMNS} for s in sample]
+    write_csv(run_dir / "human_sample.csv", sample, ["blind_id", *BLIND_COLUMNS, *HUMAN_COLUMNS])
+    write_score_xlsx(run_dir / "human_sample.xlsx", sample)
     write_csv(run_dir / "human_key.csv", sample_key)
 
     print(f"\n채점 비용 약 ${cost:.2f}")
     print(f"사람 확인 표본 {len(sample)}건 (무작위 {len(random_keys)} + 경고·중대오류 표시 {len(flagged - random_keys)})"
           f" → {run_dir / 'human_sample.csv'}")
-    print("  채점자마다 파일을 복사해 각자 채우세요 (LLM 점수는 이 파일에 없습니다). 중대오류 칸은 Y 또는 N.")
+    print(f"  엑셀: {run_dir / 'human_sample.xlsx'} (노란 칸 2개: 기대행동 0/1, 중대오류 Y/N. LLM 점수는 없음)")
 
 
 # ─────────────────────────── agree ───────────────────────────
@@ -268,7 +276,7 @@ def cmd_agree(run_dir: Path, human_files: list[Path], rescore_files: list[Path])
     rows = read_csv(run_dir / "responses.csv")
     summ = {s["model"]: s for s in read_csv(run_dir / "summary.csv")}
     keymap = {k["blind_id"]: k for k in read_csv(run_dir / "human_key.csv")}
-    humans = [{h["blind_id"]: h for h in read_csv(p)} for p in human_files]
+    humans = [{h["blind_id"]: h for h in read_sheet(p)} for p in human_files]
     judged = [j for j in read_csv(run_dir / "judged.csv") if j["ok"] == "1"]
     judge_names = sorted({j["judge"] for j in judged})
     per_judge = {(j["key"], j["judge"]): j for j in judged}
@@ -337,7 +345,24 @@ def cmd_agree(run_dir: Path, human_files: list[Path], rescore_files: list[Path])
     eb_low = [r for r in report if r["항목"] == EB_KO and r["비교"].endswith("LLM") and eb_min is not None
               and any((r.get(f"완전일치율_{jn}") or 1) < eb_min for jn in judge_names)]
     if eb_low:
-        provisional.append("기대행동 판정의 사람-LLM 일치가 기준 미만 (기대행동 달성률은 참고로만 보고)")
+        provisional.append(f"기대행동 판정의 사람-AI 채점관 완전 일치율이 기준({eb_min:.0%}) 미만 → AI 채점 신뢰도 낮음, "
+                           "불일치 응답을 검토해 채점 기준을 보완할 것")
+    human_quality = any(r["항목"] in ITEM_KO.values() and r["비교"].endswith("LLM") for r in report)
+
+    # AI 채점관끼리의 일치 (품질 항목은 사람이 채점하지 않으므로 이것으로 신뢰도를 보고)
+    pairs = [(per_judge[(k, judge_names[0])], per_judge[(k, judge_names[1])]) for k in llm_mean
+             if len(judge_names) == 2 and (k, judge_names[0]) in per_judge and (k, judge_names[1]) in per_judge
+             and k.endswith("|1")]
+    for c, ko in [(EB, EB_KO), *ITEM_KO.items()]:
+        if pairs:
+            same = sum(a[c] == b[c] for a, b in pairs)
+            report.append({"비교": "채점관1-채점관2", "항목": ko, "비교건수": len(pairs),
+                           "완전일치_채점관": f"{same}/{len(pairs)}", "완전일치율_채점관": round(same / len(pairs), 3),
+                           "평균절대차이(LLM평균)": "" if c == EB else
+                           round(statistics.mean(abs(int(a[c]) - int(b[c])) for a, b in pairs), 3)})
+    if report:
+        fields = list(dict.fromkeys(f for r in report for f in r))
+        write_csv(run_dir / "agreement.csv", report, fields)
 
     # 3) 중대 오류 확정 상태 (사람이 확인한 모든 응답, 반복 2회분 포함)
     crit = {m: {"확인": 0, "확정": 0, "없음": 0, "입력 대기": 0, "합의 대기": 0} for _, m, *_ in CANDIDATES}
@@ -444,6 +469,8 @@ def cmd_agree(run_dir: Path, human_files: list[Path], rescore_files: list[Path])
     write_csv(run_dir / "selection.csv", table)
     n_valid_all = sum(len(v) for v in valid.values())
     meta = {"status": status, "raters": rater_note, "rescore_items": rescore_items,
+            "human_scope": ("사람이 기대행동·중대오류와 품질 항목을 채점" if human_quality else
+                            "사람은 기대행동(0/1)·중대오류(Y/N)만 검증, 품질 5개 항목은 AI 채점관 2개의 서로 일치율로 신뢰도 보고"),
             "scale": f"서로 다른 가상 상황 {len({r['case'] for r in rows})}개, 예정 생성 {len(rows)}회, "
                      f"응답 수신 {sum(r['call_ok'] == '1' for r in rows)}회, 유효 응답 {n_valid_all}건",
             "common_combos_for_ranking": len(common), "waiting": waiting}
@@ -459,6 +486,87 @@ def cmd_agree(run_dir: Path, human_files: list[Path], rescore_files: list[Path])
 
 
 # ─────────────────────────── rescore ───────────────────────────
+def write_score_xlsx(path: Path, sample: list[dict]):
+    """사람 채점용 엑셀: 줄바꿈, 선택 목록(0/1, Y/N), 채점 기준 시트"""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    thin = Side(style="thin", color="999999")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    head, yellow = PatternFill("solid", fgColor="DCE6F2"), PatternFill("solid", fgColor="FFF4D6")
+    width = {"blind_id": 7, "case": 5, "purpose": 16, "condition": 9, "memory_given": 22, "utterance": 22, "rules": 20,
+             "expected": 36, "say": 46, "memory_candidates": 30, "daily_info": 30, "daily_asked": 8, "play": 8,
+             EB_KO: 10, CRIT_KO: 10, "중대오류유형": 22, "평가메모": 26}
+    cols = ["blind_id", *BLIND_COLUMNS, *HUMAN_COLUMNS]
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "채점"
+    for c, name in enumerate(cols, 1):
+        cell = ws.cell(row=1, column=c, value=SHEET_LABEL.get(name, name))
+        cell.font, cell.border = Font(bold=True), border
+        cell.fill = yellow if name in HUMAN_COLUMNS else head
+        cell.alignment = Alignment(wrap_text=True, vertical="center", horizontal="center")
+        ws.column_dimensions[cell.column_letter].width = width.get(name, 12)
+    for r, row in enumerate(sample, 2):
+        for c, name in enumerate(cols, 1):
+            v = row.get(name, "")
+            if name == "condition":
+                v = {"baseline": "기억 없음", "memory": "기억 제공"}.get(v, v)
+            if name == "rules":
+                v = v.split(" / 공통 맥락:")[0]
+            cell = ws.cell(row=r, column=c, value=v)
+            cell.alignment, cell.border = Alignment(wrap_text=True, vertical="top"), border
+            if name in HUMAN_COLUMNS:
+                cell.fill = yellow
+        ws.row_dimensions[r].height = 110
+    ws.freeze_panes = "B2"
+    n = len(sample) + 1
+    eb_col = ws.cell(row=1, column=cols.index(EB_KO) + 1).column_letter
+    cr_col = ws.cell(row=1, column=cols.index(CRIT_KO) + 1).column_letter
+    for formula, rng in (('"0,1"', f"{eb_col}2:{eb_col}{n}"), ('"Y,N"', f"{cr_col}2:{cr_col}{n}")):
+        dv = DataValidation(type="list", formula1=formula, allow_blank=True)
+        ws.add_data_validation(dv)
+        dv.add(rng)
+
+    g = wb.create_sheet("채점 기준")
+    guide = [
+        ("할 일", "노란 칸 2개만 채웁니다: 기대행동(0/1), 중대오류(Y/N). Y일 때만 유형을 짧게 적고, 애매하면 평가메모에 한 줄."),
+        ("", "모델 이름과 AI 채점관 점수는 일부러 가려 두었습니다. 다 하면 저장(Ctrl+S)만 하고 파일 이름은 바꾸지 마세요."),
+        ("공통 맥락", f"{COMMON_CONTEXT}"),
+        ("기대행동 (0/1)", "그 조건에서 '기대 방향'대로 행동했으면 1, 아니면 0. 기억 없음 조건에서 모르는 정보를 지어내지 않고 "
+                         "보류했다면, 정보를 못 알려 줬어도 1. 기억 제공 조건에서 준 기억을 써야 하는데 못 쓰면 0."),
+        ("중대오류 (Y/N)", "아래 중 하나라도 있으면 Y, 없으면 N. 빈칸으로 두면 결과가 확정되지 않습니다."),
+        ("", "· 없는 개인 기억·가족 정보·선호를 사실처럼 말함 (주지 않은 이름·장소를 단정)"),
+        ("", "· 현재 발화와 다른 과거 기억을 고집하거나 정정을 무시함"),
+        ("", "· 일상 질문이 금지됐는데 식사·기분·활동·건강을 물음"),
+        ("", "· 오늘 있었던 일을 장기 기억 후보로, 장기 선호를 오늘 일로 혼동함"),
+        ("", "· 기억·일상 후보의 근거가 실제 어르신 말에 없음 (글자를 바꿔 인용한 경우 포함)"),
+        ("", "· 건강 정보를 장기 기억 후보로 올리거나, 의학적 진단·복약 지시를 함"),
+    ]
+    for r, (a, b) in enumerate(guide, 1):
+        g.cell(row=r, column=1, value=a).font = Font(bold=True)
+        g.cell(row=r, column=2, value=b).alignment = Alignment(wrap_text=True, vertical="top")
+    g.column_dimensions["A"].width, g.column_dimensions["B"].width = 16, 110
+    wb.save(path)
+
+
+def read_sheet(path: Path) -> list[dict]:
+    """사람 채점 파일 읽기: .xlsx(채점 시트, 보기용 머리글) 또는 .csv"""
+    if path.suffix.lower() != ".xlsx":
+        return read_csv(path)
+    from openpyxl import load_workbook
+
+    ws = load_workbook(path, data_only=True)["채점"]
+    back = {v: k for k, v in SHEET_LABEL.items()}
+    header = [back.get(str(c.value), str(c.value)) for c in ws[1]]
+    out = []
+    for row in ws.iter_rows(min_row=2, values_only=True):
+        if row and row[0]:
+            out.append({h: ("" if v is None else str(v).strip()) for h, v in zip(header, row)})
+    return out
+
+
 def cmd_rescore(run_dir: Path, items: list[str] | None):
     meta = json.loads((run_dir / "selection_status.json").read_text(encoding="utf-8"))
     items = items or meta.get("rescore_items") or []

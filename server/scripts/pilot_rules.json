@@ -4,5 +4,5 @@
   "tie_margin": 0.2,
   "rescore_if_exact_below": 0.6,
   "rescore_if_mae_above": 0.5,
-  "expected_behavior_exact_min": null
+  "expected_behavior_exact_min": 0.6
 }
