@@ -24,15 +24,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.rules import judge_quiz  # noqa: E402
+from app.rules import judge_quiz, normalize  # noqa: E402
 
 
 def load_bank() -> list[dict]:
     sql = (ROOT / "schema.sql").read_text(encoding="utf-8")
     block = sql[sql.index("INSERT INTO quiz_questions"):]
-    rows = re.findall(r"\('(\w+)', '((?:[^']|'')*)', '([^']*)', '\{([^}]*)\}', '(?:[^']|'')*'\)", block)
+    rows = re.findall(r"\('(\w+)', '((?:[^']|'')*)', '([^']*)', '\{([^}]*)\}', '((?:[^']|'')*)'\)", block)
     return [{"category": c, "question": q.replace("''", "'"), "answer": a,
-             "accepted": [x for x in acc.split(",") if x]} for c, q, a, acc in rows]
+             "accepted": [x for x in acc.split(",") if x], "hint": h.replace("''", "'")} for c, q, a, acc, h in rows]
 
 
 def has_batchim(word: str) -> bool:
@@ -75,6 +75,11 @@ def main():
         dup = {x for x in qs if qs.count(x) > 1}
         short = [x["answer"] for x in bank if len(x["answer"].replace(" ", "")) == 1]
         print(f"초안 포함 {len(bank)}문제 | 중복 문제 {len(dup)}개 | 한 글자 정답 {short}")
+    # 문제·힌트가 정답(또는 인정 표현)을 그대로 드러내는지 점검
+    leaks = [(q["question"], q["answer"], a) for q in bank for a in [q["answer"], *q["accepted"]]
+             if len(normalize(a)) >= 2 and (normalize(a) in normalize(q.get("hint", "")) or normalize(a) in normalize(q["question"]))]
+    for question, answer, a in leaks:
+        print(f"  [정답 노출] {question[:40]} → '{a}'가 문제나 힌트에 들어 있음 (정답 {answer})")
     by_cat = defaultdict(list)
     for q in bank:
         by_cat[q["category"]].append(q)

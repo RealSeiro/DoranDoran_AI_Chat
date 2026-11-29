@@ -90,7 +90,24 @@ def start_play(store, kind, category=None, memory_id=None):
     return play
 
 
-def play_context(play, last_result=None):
+_HINT = ("힌트", "도와줘", "도와 줘", "귀띔", "실마리")
+_REPEAT = ("다시 말해", "다시 읽어", "다시 한번", "다시 한 번", "문제가 뭐", "무슨 문제", "못 들었", "뭐라고")
+_STOP = ("그만", "안 할래", "안할래", "그만할래", "재미없", "됐어")
+
+
+def quiz_intent(text: str) -> str | None:
+    """퀴즈 중 어르신 말이 답이 아니라 요청인지 (서버 반영 제안: 지금 서버는 모든 말을 답으로 판정함)"""
+    t = text.replace(" ", "")
+    if any(w.replace(" ", "") in t for w in _HINT):
+        return "HINT"
+    if any(w.replace(" ", "") in t for w in _REPEAT):
+        return "REPEAT"
+    if any(w.replace(" ", "") in t for w in _STOP):
+        return "STOP"
+    return None
+
+
+def play_context(play, last_result=None, request=None):
     if play is None:
         return None
     ctx = {"session_id": 1, "kind": play["kind"], "elder_turns": play["elder_turns"],
@@ -102,11 +119,13 @@ def play_context(play, last_result=None):
         ctx["quiz"] = {"last_result": last_result,
                        "current_question": cur and {k: cur[k] for k in ("id", "question", "hint")},
                        "answered": play["answered"], "total": QUESTIONS_PER_PLAY,
-                       "finished": not play["queue"], "correct": play["correct"]}
+                       "finished": not play["queue"], "correct": play["correct"],
+                       # HINT = 힌트를 달라고 함(답 아님), REPEAT = 문제를 다시 읽어 달라고 함(답 아님)
+                       "request": request}
     return ctx
 
 
-def context(store, event, name, play=None, last_result=None):
+def context(store, event, name, play=None, last_result=None, request=None):
     now = datetime.now(KST)
     today = now.date().isoformat()
     known = {}
@@ -120,7 +139,7 @@ def context(store, event, name, play=None, last_result=None):
         "daily": {"allowed_to_ask": today not in store["asked_days"], "categories": CATS, "known_today": known,
                   "missing": [c["code"] for c in CATS if c["code"] not in known]},
         "quiz_categories": QUIZ, "play_today": store.get("plays", {}).get(today, {"RECALL": 0, "QUIZ": 0}),
-        "play": play_context(play, last_result),
+        "play": play_context(play, last_result, request),
     }
 
 
@@ -191,7 +210,11 @@ def main():
     ap.add_argument("--prompt-version", default="v3")
     ap.add_argument("--fake", action="store_true", help="API 없이 규칙 기반 가짜 AI로 시험")
     ap.add_argument("--reset", action="store_true", help="저장된 기억·기록을 지우고 시작")
+    ap.add_argument("--store", help="기억 파일 경로 (기본 chat_memory.json, 시험용으로 다른 파일을 쓸 때)")
     args = ap.parse_args()
+    global STORE
+    if args.store:
+        STORE = Path(args.store)
     os.environ.update(AI_PROVIDER=args.provider, AI_MODEL=args.model, AI_PROMPT_VERSION=args.prompt_version,
                       AI_METRICS_LOG="0")
     if os.name == "nt":
@@ -265,10 +288,19 @@ def main():
                 continue
 
             history.append({"seq": len(history) + 1, "speaker": "ELDER", "text": text})
-            last_result, fallback = None, FALLBACK
+            last_result, fallback, request = None, FALLBACK, None
             if play:
                 play["elder_turns"] += 1
-            if play and play["kind"] == "QUIZ" and play["queue"]:      # 퀴즈 중이면 서버 규칙으로 먼저 정답 판정
+            intent = quiz_intent(text) if play and play["kind"] == "QUIZ" and play["queue"] else None
+            if intent == "STOP":
+                print(f"{GRAY}  [서버] 그만하자는 말 → 퀴즈 중단 (오답으로 치지 않음){END}")
+                play = None
+            elif intent in ("HINT", "REPEAT"):                          # 답이 아니라 요청 → 판정하지 않고 같은 문제 유지
+                request = intent
+                q = play["queue"][0]
+                print(f"{GRAY}  [서버] {'힌트 요청' if intent == 'HINT' else '문제 다시 읽기 요청'} → 판정하지 않음{END}")
+                fallback = f"힌트는 {q['hint']}" if intent == "HINT" else f"다시 읽어 드릴게요. {q['question']}"
+            elif play and play["kind"] == "QUIZ" and play["queue"]:      # 퀴즈 중이면 서버 규칙으로 먼저 정답 판정
                 q = play["queue"][0]
                 others = [x for p in BANK if p["category"] == q["category"] and p is not q for x in [p["answer"], *p["accepted"]]]
                 ok = judge_quiz(text, q["answer"], q["accepted"], others)
@@ -278,7 +310,7 @@ def main():
                 last_result = {"question": q["question"], "user_answer": text, "is_correct": ok, "answer": q["answer"]}
                 print(f"{GRAY}  [서버 정답 판정] 정답 '{q['answer']}' → {GREEN + '맞음' if ok else RED + '틀림'}{END}")
                 fallback = quiz_fallback(play_context(play, last_result)["quiz"])
-            ctx = context(store, "TURN", args.name, play, last_result)
+            ctx = context(store, "TURN", args.name, play, last_result, request)
             out = ai_says(history, ctx, fallback)
             apply(store, out, [t["text"] for t in history if t["speaker"] == "ELDER"], ctx)
 
