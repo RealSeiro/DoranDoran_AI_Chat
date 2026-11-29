@@ -48,8 +48,11 @@ uvicorn app.main:app --reload        # http://localhost:8000/docs
 - 푸시 `data.type`: `DAILY_INVITE` (어르신 폰, 누르면 대화 화면으로). `data.notification_id`(`invite-2026-10-23` 꼴)로 앱에서 중복 알림을 걸러낼 수 있음 (계획서 4.2 "중복 알림 수신")
 
 ## AI 연결 (곽민석 님)
-`ai/contract.py`에 약속이 다 있습니다. `ai/llm.py`에 `respond`, `summarize_day`를 같은 모양으로 만들고
-`python scripts/check_ai.py ai.llm` 통과 → `ai/__init__.py` import 한 줄 교체.
+`ai/contract.py`에 약속이 다 있습니다. 실제 LLM 연결은 `ai/llm.py`입니다.
+- `.env`의 `AI_MODULE=fake`(기본값)이면 규칙 기반 시험용 AI, `AI_MODULE=llm`이면 실제 LLM을 씁니다. 키가 없어도 서버·앱 개발은 fake로 됩니다.
+- 후보 모델 비교: `AI_PROVIDER`(회사)와 `AI_MODEL`(모델 이름)만 바꾸면 같은 프롬프트·같은 검증으로 다른 모델을 시험합니다. 새 회사는 `ai/llm.py`의 `_PROVIDERS`에 호출 함수 하나를 추가합니다.
+- 호출마다 콘솔에 `[ai-metrics] task=… provider=… model=… ms=… in=… out=…`(응답시간·토큰)이 찍힙니다. 대화 내용과 키는 남기지 않습니다.
+- 약속 검사: `python scripts/check_ai.py ai.llm` (실제 API를 몇 번 호출하므로 비용이 듭니다)
 Baseline(기억 없이) 비교 실험은 `.env`에서 `MEMORIES_IN_CONTEXT=0`으로 두고 서버를 켜면 됩니다. 이때 AI에 넘어가는 `memories`가 빈 목록이 됩니다.
 
 ## 폴더
