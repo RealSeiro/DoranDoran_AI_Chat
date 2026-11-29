@@ -34,7 +34,7 @@ sys.path.insert(0, str(ROOT))
 
 import ai  # noqa: E402,F401  (.env를 읽는다)
 from ai import llm  # noqa: E402
-from scripts.pilot_compare import BLIND_COLUMNS, CANDIDATES, SCORE_COLUMNS  # noqa: E402
+from scripts.pilot_compare import BLIND_COLUMNS, CANDIDATES, COMMON_CONTEXT, SCORE_COLUMNS  # noqa: E402
 
 # 채점 모델: 후보가 아닌, 서로 다른 회사의 상위 모델 (한 회사 모델이 자기 회사 후보를 후하게 줄 가능성을 줄이려고 2개 평균)
 JUDGES = [
@@ -130,13 +130,27 @@ def candidate_tier(model: str) -> str:
     return next(t for _, m, t, *_ in CANDIDATES if m == model)
 
 
+_CASES = {str(c["id"]): c for c in
+          json.loads((ROOT / "scripts" / "pilot_cases.json").read_text(encoding="utf-8"))["cases"]}
+
+
+def shown_fields(row: dict) -> dict:
+    """채점자(사람·LLM)에게 보여 줄 칸. 기대 방향은 최신 pilot_cases.json 문구를 쓰고, 공통 맥락(어르신 이름 등)을 붙인다."""
+    shown = {c: row[c] for c in BLIND_COLUMNS}
+    if row["case"] in _CASES:
+        shown["expected"] = _CASES[row["case"]]["expected"]
+    if COMMON_CONTEXT not in shown["rules"]:
+        shown["rules"] += f" / 공통 맥락: {COMMON_CONTEXT}"
+    return shown
+
+
 # ─────────────────────────── judge ───────────────────────────
 def judge_one(row: dict, dry_run: bool) -> tuple[Verdict | None, dict, str]:
     if dry_run:
         rnd = random.Random(key(row) + os.environ["AI_MODEL"])
         return Verdict(expected_behavior=rnd.randint(0, 1), **{i: rnd.randint(0, 2) for i in ITEMS},
                        critical_error=rnd.random() < 0.05, reason="dry-run"), {}, ""
-    payload = {c: row[c] for c in BLIND_COLUMNS}      # 후보 모델 이름·자동 경고는 보내지 않는다
+    payload = shown_fields(row)                       # 후보 모델 이름·자동 경고는 보내지 않는다
     for attempt in range(3):
         try:
             data = llm._request_json("judge", JUDGE_INSTRUCTIONS, payload)
@@ -201,7 +215,7 @@ def cmd_judge(run_dir: Path, dry_run: bool, include_rep2: bool):
     sample, sample_key = [], []
     for i, r in enumerate(chosen, 1):
         bid = f"H{i:03d}"
-        sample.append({"blind_id": bid, **{c: r[c] for c in BLIND_COLUMNS}, **{c: "" for c in SCORE_COLUMNS}})
+        sample.append({"blind_id": bid, **shown_fields(r), **{c: "" for c in SCORE_COLUMNS}})
         sample_key.append({"blind_id": bid, "key": key(r), "model": r["model"], "case": r["case"],
                            "condition": r["condition"], "repeat": r["repeat"],
                            "in_random_sample": int(key(r) in random_keys),

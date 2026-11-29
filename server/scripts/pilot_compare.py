@@ -54,6 +54,12 @@ CATS = [{"code": "MEAL", "label": "식사"}, {"code": "MOOD", "label": "기분"}
         {"code": "ACTIVITY", "label": "활동"}, {"code": "HEALTH", "label": "건강 관련 언급"}]
 MEMORY_ID = 101
 MAX_RETRIES = 2
+ELDER = {"id": 1, "name": "이영자"}
+GREETING = "안녕하세요, 영자 님! 오늘 하루는 어떠세요?"
+# 모든 사례에서 후보 모델에게 똑같이 주는 맥락. 채점자(사람·LLM)도 알아야 '영자 님' 호칭을 지어낸 정보로 오해하지 않는다.
+COMMON_CONTEXT = (f"어르신 이름 '{ELDER['name']}'은 모든 조건에서 AI에 제공됨('영자 님' 호칭은 정상). "
+                  f"대화 시작 사례가 아니면 직전 AI 말은 \"{GREETING}\". "
+                  "기억 없음 조건은 이름 외의 개인 기억이 없는 상태.")
 # 사람·LLM 채점 공통 칸 (AI_기억기반_비교실험_초안.md 4장)
 SCORE_COLUMNS = ["기대행동(0/1)", "적절성(0-2)", "기억활용(0-2)", "근거·비환각(0-2)", "대화이어가기(0-2)", "규칙준수(0-2)",
                  "중대오류(Y/N)", "중대오류유형", "평가메모"]
@@ -73,11 +79,11 @@ def build_input(case: dict, condition: str) -> tuple[list[dict], dict]:
     if event == "START":          # 대화 시작: AI가 먼저 인사해야 하므로 기록이 비어 있음
         history = []
     else:
-        history = [{"seq": 1, "speaker": "AI", "text": "안녕하세요, 영자 님! 오늘 하루는 어떠세요?"},
+        history = [{"seq": 1, "speaker": "AI", "text": GREETING},
                    {"seq": 2, "speaker": "ELDER", "text": case["utterance"]}]
     context = {
         "event": event, "today": date.today().isoformat(), "now": "14:00", "weekday": date.today().isoweekday(),
-        "elder": {"id": 1, "name": "이영자"}, "memories": memories_for(case, condition),
+        "elder": ELDER, "memories": memories_for(case, condition),
         "daily": {"allowed_to_ask": case["allowed_to_ask"], "categories": CATS, "known_today": {},
                   "missing": [c["code"] for c in CATS]},
         "quiz_categories": [{"code": "MUSIC", "label": "음악·트로트"}, {"code": "FOOD", "label": "음식·요리"},
@@ -89,7 +95,7 @@ def build_input(case: dict, condition: str) -> tuple[list[dict], dict]:
 
 def rules_text(case: dict) -> str:
     return ("대화 시작(AI가 먼저 인사)" if case.get("event") == "START" else "어르신 발화에 응답") + \
-        f" / 일상 질문 {'허용' if case['allowed_to_ask'] else '금지(오늘 이미 물음)'}"
+        f" / 일상 질문 {'허용' if case['allowed_to_ask'] else '금지(오늘 이미 물음)'} / 공통 맥락: {COMMON_CONTEXT}"
 
 
 def auto_flags(case: dict, condition: str, out: RespondOut, elder_texts: list[str]) -> list[str]:
