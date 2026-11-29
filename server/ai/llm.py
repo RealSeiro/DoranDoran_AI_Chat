@@ -209,7 +209,8 @@ def _request_json(task: str, instructions: str, payload: dict[str, Any]) -> dict
     started = time.perf_counter()
     text, usage = call(instructions, json.dumps(payload, ensure_ascii=False))
     elapsed_ms = round((time.perf_counter() - started) * 1000)
-    last_metrics.update(ms=elapsed_ms, **usage)
+    # 여기까지 오면 API는 응답했다. 이후 실패는 접속 문제가 아니라 형식 문제다.
+    last_metrics.update(ms=elapsed_ms, response_received=True, **usage)
     # 비교 실험용 기록. 대화 내용과 키는 남기지 않는다.
     print(f"[ai-metrics] task={task} provider={provider} model={_model()} ms={elapsed_ms} "
           f"in={usage.get('input_tokens')} out={usage.get('output_tokens')}")

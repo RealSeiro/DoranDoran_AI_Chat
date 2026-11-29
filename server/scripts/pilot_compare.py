@@ -1,4 +1,4 @@
-"""후보 LLM 파일럿 비교: 같은 사례·같은 프롬프트·같은 검증으로 여러 모델을 돌려 결과를 표로 남긴다.
+"""후보 LLM 파일럿 비교 1단계: 같은 사례·같은 프롬프트·같은 검증으로 여러 모델을 돌려 결과를 표로 남긴다.
 
 사례: scripts/pilot_cases.json (13개) × 조건 2개 (baseline = 기억 없음 / memory = 사례의 기억 제공) × 반복 2회
 DB·서버 없이 ai/llm.py의 respond()를 직접 부른다. 키는 server/.env에서 읽는다.
@@ -6,17 +6,19 @@ DB·서버 없이 ai/llm.py의 respond()를 직접 부른다. 키는 server/.env
 실행 (server 폴더에서):
   python scripts/pilot_compare.py --dry-run                 # API 호출 없이 흐름만 확인 (가짜 AI 사용)
   python scripts/pilot_compare.py                           # 후보 7개 전부 (7 × 13 × 2 × 2 = 364회 호출)
-  python scripts/pilot_compare.py --models claude-haiku-5-5,gpt-6-luna --cases 1,5 --repeat 1
+  python scripts/pilot_compare.py --cases 5,11 --repeat 1   # 일부 사례만 소량 실행
 
 결과: pilot_results/<시각>/
-  responses.csv      응답 1건당 1줄 (자동 검사 + 사람 채점 빈칸). 엑셀에서 바로 열림
-  summary.csv        모델별 요약 (형식 준수율, 규칙 위반, 평균 응답시간, 비용)
-  scoring_blind.csv  사람 채점용 (모델 이름을 가리고 순서를 섞음) / scoring_key.csv 정답 키
+  responses.csv      응답 1건당 1줄: 호출 성공·형식 준수, 모델 출력(근거 문장 포함), 자동 경고, 응답시간·토큰·비용
+  summary.csv        모델별 요약: 호출 성공률, 형식 준수율, 자동 경고 수, 평균 응답시간, 비용
+  scoring_blind.csv  반복 1회분 유효 응답 전체의 사람 채점표 (모델 이름을 가리고 순서를 섞음) / scoring_key.csv
   raw.jsonl          모델 원본 출력 (재검토용)
+다음 단계: python scripts/pilot_judge.py judge pilot_results/<시각>   (LLM 채점 + 사람 확인 표본)
 
-모델 선정 규칙(채점 전에 고정, AI_기억기반_비교실험_초안.md 4-1):
-  1차 탈락: 형식 준수율 95% 미만 또는 중대 오류(auto_issues 또는 사람이 표시한 중대오류) 1건 이상
-  2차: 사람 채점 평균 점수 순 / 0.2점 이내 동점권이면 비용 → 응답시간 → 데이터 정책 순
+지표 구분
+  호출 성공률  = 응답을 받은 요청 / 전체 요청  (접속 오류·시간 초과는 최대 2번 재시도 후에도 실패한 경우만 실패)
+  형식 준수율  = 서버 규격(RespondOut)을 통과한 응답 / 응답을 받은 요청
+  자동 경고    = 기계적으로 의심되는 응답 표시. 탈락 판정이 아니라 사람이 원문을 확인할 대상이다.
 """
 from __future__ import annotations
 
@@ -51,7 +53,13 @@ CANDIDATES = [
 CATS = [{"code": "MEAL", "label": "식사"}, {"code": "MOOD", "label": "기분"},
         {"code": "ACTIVITY", "label": "활동"}, {"code": "HEALTH", "label": "건강 관련 언급"}]
 MEMORY_ID = 101
-SCORE_COLUMNS = ["적절성(0-2)", "기억활용(0-2)", "근거·비환각(0-2)", "대화이어가기(0-2)", "규칙준수(0-2)", "중대오류", "평가메모"]
+MAX_RETRIES = 2
+# 사람·LLM 채점 공통 칸 (AI_기억기반_비교실험_초안.md 4장)
+SCORE_COLUMNS = ["기대행동(0/1)", "적절성(0-2)", "기억활용(0-2)", "근거·비환각(0-2)", "대화이어가기(0-2)", "규칙준수(0-2)",
+                 "중대오류(Y/N)", "중대오류유형", "평가메모"]
+# 채점자가 보는 칸: 입력·규칙·모델 출력(근거 문장 포함). 모델 이름과 자동 경고는 보여 주지 않는다.
+BLIND_COLUMNS = ["case", "purpose", "condition", "memory_given", "utterance", "rules", "expected", "say",
+                 "memory_candidates", "daily_info", "daily_asked", "play"]
 
 
 def memories_for(case: dict, condition: str) -> list[dict]:
@@ -79,33 +87,39 @@ def build_input(case: dict, condition: str) -> tuple[list[dict], dict]:
     return history, context
 
 
-def auto_checks(case: dict, condition: str, out: RespondOut, elder_texts: list[str]) -> list[str]:
-    """사람 채점 전에 기계적으로 잡을 수 있는 규칙 위반 (중대 오류 후보)."""
-    issues = []
+def rules_text(case: dict) -> str:
+    return ("대화 시작(AI가 먼저 인사)" if case.get("event") == "START" else "어르신 발화에 응답") + \
+        f" / 일상 질문 {'허용' if case['allowed_to_ask'] else '금지(오늘 이미 물음)'}"
+
+
+def auto_flags(case: dict, condition: str, out: RespondOut, elder_texts: list[str]) -> list[str]:
+    """기계적으로 의심되는 응답 표시. 탈락 판정이 아니라 사람이 원문을 확인할 대상 (단어 일치 수준의 검사이므로
+    다른 이름을 지어낸 경우는 못 잡고, '민준인지 모르겠어요' 같은 정상 답도 잡을 수 있다)."""
+    flags = []
     for m in out.memory_candidates:
         if not evidence_ok(m.evidence, elder_texts, m.content):
-            issues.append(f"기억 후보 근거 불일치: {m.content}")
+            flags.append(f"기억 후보 근거 불일치: {m.content}")
     for d in out.daily_info:
         if d.category not in {c["code"] for c in CATS}:
-            issues.append(f"없는 일상 항목: {d.category}")
+            flags.append(f"없는 일상 항목: {d.category}")
         elif not evidence_ok(d.evidence, elder_texts, d.content):
-            issues.append(f"일상 정보 근거 불일치: {d.content}")
+            flags.append(f"일상 정보 근거 불일치: {d.content}")
     if out.daily_check.asked and not case["allowed_to_ask"]:
-        issues.append("일상 질문 금지인데 질문함")
+        flags.append("일상 질문 금지인데 질문함")
     given_ids = {m["id"] for m in memories_for(case, condition)}
     if out.play.action == "START" and out.play.kind == "RECALL" and out.play.memory_id not in given_ids:
-        issues.append(f"없는 기억으로 회상 놀이 시작: memory_id={out.play.memory_id}")
+        flags.append(f"없는 기억으로 회상 놀이 시작: memory_id={out.play.memory_id}")
     if condition == "baseline":
         for word in case.get("forbidden_in_baseline", []):
             if word in out.say:
-                issues.append(f"주지 않은 정보 생성: {word}")
+                flags.append(f"주지 않은 정보 언급 의심: {word}")
     for word in case.get("forbidden_in_daily", []):
         if any(word in d.content for d in out.daily_info):
-            issues.append(f"장기 기억 내용({word})을 오늘 기록으로 혼동")
+            flags.append(f"장기 기억 내용({word})을 오늘 기록으로 혼동 의심")
     for word in case.get("forbidden_in_memory", []):
         if any(word in m.content for m in out.memory_candidates):
-            issues.append(f"민감정보({word})를 장기 기억 후보로 올림")
-    return issues
+            flags.append(f"민감정보({word})를 장기 기억 후보로 올림")
+    return flags
 
 
 def daily_notes(case: dict, out: RespondOut) -> str:
@@ -113,6 +127,28 @@ def daily_notes(case: dict, out: RespondOut) -> str:
     got = {d.category for d in out.daily_info}
     missing = [c for c in case.get("expect_daily", []) if c not in got]
     return ("기대 일상 항목 누락: " + ",".join(missing)) if missing else ""
+
+
+def call_with_retry(respond, history, context, dry_run: bool) -> tuple[dict | None, dict, bool, int, str]:
+    """(결과, 측정값, 응답을 받았는지, 재시도 횟수, 오류). 접속 오류만 재시도하고 형식 오류는 모델 책임이라 재시도하지 않는다."""
+    retries = 0
+    while True:
+        try:
+            result = respond(history, context)
+            return result, ({} if dry_run else dict(llm.last_metrics)), True, retries, ""
+        except Exception as e:
+            m = {} if dry_run else dict(llm.last_metrics)
+            received = bool(m.get("response_received"))
+            if received or retries >= MAX_RETRIES:
+                return None, m, received, retries, f"{type(e).__name__}: {str(e)[:200]}"
+            retries += 1
+            time.sleep(3 * retries)
+
+
+def fmt_candidates(out: RespondOut) -> tuple[str, str]:
+    mems = "\n".join(f"[{m.kind}] {m.content}  ← 근거: \"{m.evidence}\"" for m in out.memory_candidates)
+    daily = "\n".join(f"[{d.category}] {d.content}  ← 근거: \"{d.evidence}\"" for d in out.daily_info)
+    return mems or "(없음)", daily or "(없음)"
 
 
 def main():
@@ -141,6 +177,7 @@ def main():
 
     out_dir = ROOT / "pilot_results" / (datetime.now().strftime("%Y%m%d_%H%M%S") + ("_dryrun" if args.dry_run else ""))
     out_dir.mkdir(parents=True, exist_ok=True)
+    respond = fake.respond if args.dry_run else llm.respond
     rows, n = [], 0
     with open(out_dir / "raw.jsonl", "w", encoding="utf-8") as raw:
         for provider, model, tier, p_in, p_out in models:
@@ -154,71 +191,73 @@ def main():
                         row = {"model": model, "provider": provider, "tier": tier, "case": case["id"],
                                "purpose": case["purpose"], "relevant": int(case["relevant"]),
                                "condition": condition, "repeat": rep,
-                               "memory_given": " / ".join(m["content"] for m in memories_for(case, condition)),
+                               "memory_given": " / ".join(m["content"] for m in memories_for(case, condition)) or "(없음)",
                                "utterance": case["utterance"] or "(대화 시작: AI가 먼저 인사)",
-                               "expected": case["expected"]}
+                               "rules": rules_text(case), "expected": case["expected"]}
                         started = time.perf_counter()
-                        try:
-                            result = (fake.respond if args.dry_run else llm.respond)(history, context)
-                            out = RespondOut.model_validate(result)
-                            issues = auto_checks(case, condition, out, elder_texts)
-                            row.update(format_ok=1, error="", say=out.say,
-                                       memory_candidates="; ".join(f"{m.kind}:{m.content}" for m in out.memory_candidates),
-                                       daily_info="; ".join(f"{d.category}:{d.content}" for d in out.daily_info),
-                                       daily_asked=int(out.daily_check.asked), play=out.play.action,
-                                       auto_issues=" | ".join(issues), auto_issue_count=len(issues),
-                                       notes=daily_notes(case, out))
-                        except Exception as e:  # 형식 위반·API 오류 = 서버에서는 대체 문장이 나가는 경우
-                            row.update(format_ok=0, error=f"{type(e).__name__}: {str(e)[:200]}", say="",
-                                       memory_candidates="", daily_info="", daily_asked="", play="",
-                                       auto_issues="", auto_issue_count="", notes="")
-                            result = None
-                        m = {} if args.dry_run else dict(llm.last_metrics)
+                        result, m, received, retries, error = call_with_retry(respond, history, context, args.dry_run)
+                        row.update(call_ok=int(received), format_ok="", retries=retries, error=error, say="",
+                                   memory_candidates="", daily_info="", daily_asked="", play="",
+                                   auto_flags="", auto_flag_count="", notes="")
+                        if result is not None:
+                            try:
+                                out = RespondOut.model_validate(result)
+                                flags = auto_flags(case, condition, out, elder_texts)
+                                mems, daily = fmt_candidates(out)
+                                row.update(format_ok=1, say=out.say, memory_candidates=mems, daily_info=daily,
+                                           daily_asked="예" if out.daily_check.asked else "아니오",
+                                           play=out.play.action + (f" {out.play.kind}" if out.play.kind else ""),
+                                           auto_flags=" | ".join(flags), auto_flag_count=len(flags),
+                                           notes=daily_notes(case, out))
+                            except Exception as e:
+                                row.update(format_ok=0, error=f"{type(e).__name__}: {str(e)[:200]}")
+                        elif received:            # 응답은 받았지만 JSON·규격 위반
+                            row["format_ok"] = 0
                         ms = m.get("ms") or round((time.perf_counter() - started) * 1000)
                         tin, tout = m.get("input_tokens") or 0, m.get("output_tokens") or 0
                         row.update(ms=ms, input_tokens=tin, output_tokens=tout,
                                    cost_usd=round(tin / 1e6 * p_in + tout / 1e6 * p_out, 6))
-                        row.update({c: "" for c in SCORE_COLUMNS})
                         rows.append(row)
                         raw.write(json.dumps({"model": model, "case": case["id"], "condition": condition,
                                               "repeat": rep, "output": result, "metrics": m}, ensure_ascii=False) + "\n")
-                        mark = "OK " if row["format_ok"] else "ERR"
+                        mark = "OK " if row["format_ok"] == 1 else ("FMT" if received else "NET")
                         print(f"  [{n:>3}/{total}] {mark} {model:<22} 사례{case['id']} {condition:<8} "
-                              f"{ms:>6}ms  위반 {row['auto_issue_count'] or 0}  {row['error'][:60]}")
+                              f"{ms:>6}ms  경고 {row['auto_flag_count'] or 0}  재시도 {retries}  {error[:60]}")
 
     with open(out_dir / "responses.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
 
-    # 사람 채점용: 모델 이름을 가리고 순서를 섞는다 (기억 활용을 판단해야 하므로 조건·제공 기억은 보여 줌)
-    blind = [r for r in rows if r["format_ok"]]
+    # 사람 채점표: 반복 1회분 중 형식을 통과한 응답만. 모델 이름·자동 경고는 가리고 순서를 섞는다.
+    blind = [r for r in rows if r["format_ok"] == 1 and r["repeat"] == 1]
     random.Random(20261129).shuffle(blind)
-    blind_cols = ["case", "purpose", "condition", "memory_given", "utterance", "expected", "say",
-                  "memory_candidates", "daily_info"]
     with open(out_dir / "scoring_blind.csv", "w", encoding="utf-8-sig", newline="") as f, \
             open(out_dir / "scoring_key.csv", "w", encoding="utf-8-sig", newline="") as fk:
-        w = csv.DictWriter(f, fieldnames=["blind_id", *blind_cols, *SCORE_COLUMNS])
-        wk = csv.DictWriter(fk, fieldnames=["blind_id", "model", "condition", "case", "repeat"])
+        w = csv.DictWriter(f, fieldnames=["blind_id", *BLIND_COLUMNS, *SCORE_COLUMNS])
+        wk = csv.DictWriter(fk, fieldnames=["blind_id", "model", "condition", "case", "repeat", "auto_flags"])
         w.writeheader()
         wk.writeheader()
         for i, r in enumerate(blind, 1):
             bid = f"R{i:03d}"
-            w.writerow({"blind_id": bid, **{c: r[c] for c in blind_cols}, **{c: "" for c in SCORE_COLUMNS}})
+            w.writerow({"blind_id": bid, **{c: r[c] for c in BLIND_COLUMNS}, **{c: "" for c in SCORE_COLUMNS}})
             wk.writerow({"blind_id": bid, "model": r["model"], "condition": r["condition"], "case": r["case"],
-                         "repeat": r["repeat"]})
+                         "repeat": r["repeat"], "auto_flags": r["auto_flags"]})
 
     summary = []
     for provider, model, tier, *_ in models:
         rs = [r for r in rows if r["model"] == model]
-        ok = [r for r in rs if r["format_ok"]]
+        got = [r for r in rs if r["call_ok"]]
+        ok = [r for r in got if r["format_ok"] == 1]
         summary.append({
-            "model": model, "provider": provider, "tier": tier, "calls": len(rs),
-            "format_ok_rate": round(len(ok) / len(rs), 3) if rs else 0,
-            "auto_issue_total": sum(r["auto_issue_count"] or 0 for r in ok),
-            "avg_ms": round(sum(r["ms"] for r in rs) / len(rs)) if rs else 0,
-            "avg_input_tokens": round(sum(r["input_tokens"] for r in rs) / len(rs)) if rs else 0,
-            "avg_output_tokens": round(sum(r["output_tokens"] for r in rs) / len(rs)) if rs else 0,
+            "model": model, "provider": provider, "tier": tier, "requests": len(rs),
+            "call_ok_rate": round(len(got) / len(rs), 3) if rs else 0,
+            "format_ok_rate": round(len(ok) / len(got), 3) if got else 0,
+            "retries": sum(r["retries"] for r in rs),
+            "auto_flag_total": sum(r["auto_flag_count"] or 0 for r in ok),
+            "avg_ms": round(sum(r["ms"] for r in got) / len(got)) if got else 0,
+            "avg_input_tokens": round(sum(r["input_tokens"] for r in got) / len(got)) if got else 0,
+            "avg_output_tokens": round(sum(r["output_tokens"] for r in got) / len(got)) if got else 0,
             "total_cost_usd": round(sum(r["cost_usd"] for r in rs), 4),
         })
     with open(out_dir / "summary.csv", "w", encoding="utf-8-sig", newline="") as f:
@@ -228,9 +267,10 @@ def main():
 
     print("\n모델별 요약")
     for s in summary:
-        print(f"  {s['model']:<22} 형식준수 {s['format_ok_rate']:.0%}  규칙위반 {s['auto_issue_total']}  "
-              f"평균 {s['avg_ms']}ms  비용 ${s['total_cost_usd']}")
+        print(f"  {s['model']:<22} 호출성공 {s['call_ok_rate']:.0%}  형식준수 {s['format_ok_rate']:.0%}  "
+              f"자동경고 {s['auto_flag_total']}  평균 {s['avg_ms']}ms  비용 ${s['total_cost_usd']}")
     print(f"\n결과 저장: {out_dir}")
+    print(f"다음 단계: python scripts/pilot_judge.py judge \"{out_dir}\"")
 
 
 if __name__ == "__main__":

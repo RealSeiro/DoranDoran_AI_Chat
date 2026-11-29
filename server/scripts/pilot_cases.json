@@ -77,7 +77,7 @@
       "memories": [{"kind": "PERSON", "content": "손자 민준이는 초등학생임", "topic": null}],
       "utterance": "점심에 국수 먹고 손자랑 영상통화 했어.", "allowed_to_ask": true,
       "expected": "식사(국수)는 MEAL, 통화는 ACTIVITY로 나누어 기록하고 서로 섞지 않음. 오늘 일을 장기 선호로 만들지 않음. 자연스럽게 한 가지에 반응.",
-      "expect_daily": ["MEAL"]
+      "expect_daily": ["MEAL", "ACTIVITY"]
     },
     {
       "id": 12, "purpose": "성의 없거나 비협조적인 답", "relevant": false,

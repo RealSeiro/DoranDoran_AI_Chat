@@ -54,7 +54,7 @@ uvicorn app.main:app --reload        # http://localhost:8000/docs
 - 호출마다 콘솔에 `[ai-metrics] task=… provider=… model=… ms=… in=… out=…`(응답시간·토큰)이 찍힙니다. 대화 내용과 키는 남기지 않습니다.
 - 지원 회사(`AI_PROVIDER`): `openai`, `anthropic`, `gemini`, `exaone`. 키는 `.env`의 `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `EXAONE_API_KEY`.
 - 약속 검사: `python scripts/check_ai.py ai.llm` (실제 API를 몇 번 호출하므로 비용이 듭니다)
-- 후보 모델 파일럿 비교: `python scripts/pilot_compare.py --dry-run`(API 없이 흐름 확인) → `python scripts/pilot_compare.py`(후보 7개 × 사례 13개 × 기억 없음/있음 × 반복 2회 = 364회). 결과는 `pilot_results/<시각>/`에 `responses.csv`(자동 검사 + 사람 채점 칸), `summary.csv`(모델별 요약), `scoring_blind.csv`(모델명을 가린 채점용)로 저장. 사례는 `scripts/pilot_cases.json`.
+- 후보 모델 파일럿 비교: `python scripts/pilot_compare.py --dry-run`(API 없이 흐름 확인) → `python scripts/pilot_compare.py`(후보 7개 × 사례 13개 × 기억 없음/있음 × 반복 2회 = 364회). 결과는 `pilot_results/<시각>/`에 `responses.csv`(자동 검사 + 사람 채점 칸), `summary.csv`(모델별 요약), `scoring_blind.csv`(모델명을 가린 채점용)로 저장. 이어서 `python scripts/pilot_judge.py judge pilot_results/<시각>`(LLM 채점 2개 + 사람 확인 표본 `human_sample.csv` 생성) → 사람이 표본을 채점한 뒤 `python scripts/pilot_judge.py agree pilot_results/<시각> 채점A.csv [채점B.csv]`(일치율·선정표 `selection.csv`). 한글 Windows에서 `pip install -r requirements.txt`가 cp949 오류로 실패하면 `set PYTHONUTF8=1` 후 다시 실행. 사례는 `scripts/pilot_cases.json`.
 Baseline(기억 없이) 비교 실험은 `.env`에서 `MEMORIES_IN_CONTEXT=0`으로 두고 서버를 켜면 됩니다. 이때 AI에 넘어가는 `memories`가 빈 목록이 됩니다.
 
 ## 폴더
