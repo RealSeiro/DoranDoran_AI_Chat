@@ -5,9 +5,9 @@
 
   .env
     AI_MODULE=llm          # ai/__init__.py가 이 파일을 쓰게 함 (기본값 fake)
-    AI_PROVIDER=openai     # 아래 _PROVIDERS 중 하나
+    AI_PROVIDER=openai     # openai | anthropic | gemini | exaone
     AI_MODEL=...           # 그 회사의 모델 이름 (후보 비교 후 확정)
-    OPENAI_API_KEY=...     # 회사별 API 키
+    OPENAI_API_KEY=...     # 회사별 API 키 (ANTHROPIC_API_KEY, GEMINI_API_KEY, EXAONE_API_KEY)
 
 새 후보를 추가하려면 _call_<회사>(instructions, user_text) -> (응답 텍스트, 사용량) 함수를 만들고
 _PROVIDERS에 등록하면 된다. 나머지 코드는 바꿀 필요가 없다.
@@ -54,8 +54,12 @@ _SUMMARY_INSTRUCTIONS = """당신은 '도란도란' 대화의 하루 기록을 �
 반드시 요청된 JSON 형식을 따르세요.
 """
 
-_TIMEOUT_SEC = 30.0
-_MAX_OUTPUT_TOKENS = 1200
+_TIMEOUT_SEC = 60.0
+# 추론(thinking)을 하는 모델은 생각에 쓴 토큰도 출력 한도에 포함되므로 넉넉하게 둔다.
+_MAX_OUTPUT_TOKENS = 4000
+
+# 마지막 호출의 측정값 (비교 실험 스크립트가 읽어 간다). 대화 내용은 담지 않는다.
+last_metrics: dict[str, Any] = {}
 
 
 # ─────────────────────────── 설정 ───────────────────────────
@@ -102,9 +106,92 @@ def _call_openai(instructions: str, user_text: str) -> tuple[str, dict]:
     }
 
 
+def _post_json(url: str, headers: dict, body: dict) -> dict:
+    import httpx
+
+    r = httpx.post(url, headers=headers, json=body, timeout=_TIMEOUT_SEC)
+    if r.status_code >= 400:
+        # 응답 본문에는 입력 내용이 섞일 수 있어 앞부분만 남긴다.
+        raise RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
+    return r.json()
+
+
+def _call_anthropic(instructions: str, user_text: str) -> tuple[str, dict]:
+    data = _post_json(
+        "https://api.anthropic.com/v1/messages",
+        {"x-api-key": _api_key("ANTHROPIC_API_KEY"), "anthropic-version": "2023-06-01"},
+        {
+            "model": _model(),
+            "max_tokens": _MAX_OUTPUT_TOKENS,
+            "system": instructions + "\n응답은 설명 없이 JSON 객체 하나만 출력하세요.",
+            "messages": [{"role": "user", "content": user_text}],
+        },
+    )
+    text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
+    usage = data.get("usage", {})
+    return text, {"input_tokens": usage.get("input_tokens"), "output_tokens": usage.get("output_tokens")}
+
+
+def _call_gemini(instructions: str, user_text: str) -> tuple[str, dict]:
+    data = _post_json(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{_model()}:generateContent",
+        {"x-goog-api-key": _api_key("GEMINI_API_KEY")},
+        {
+            "systemInstruction": {"parts": [{"text": instructions}]},
+            "contents": [{"role": "user", "parts": [{"text": user_text}]}],
+            "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": _MAX_OUTPUT_TOKENS},
+        },
+    )
+    parts = (data.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+    usage = data.get("usageMetadata", {})
+    out = (usage.get("candidatesTokenCount") or 0) + (usage.get("thoughtsTokenCount") or 0)   # 생각 토큰도 출력 요금
+    return text, {"input_tokens": usage.get("promptTokenCount"), "output_tokens": out or None}
+
+
+@lru_cache(maxsize=1)
+def _exaone_client():
+    from openai import OpenAI  # EXAONE은 OpenAI 호환 API
+
+    return OpenAI(api_key=_api_key("EXAONE_API_KEY"), base_url="https://api.exaone.ai/v1",
+                  timeout=_TIMEOUT_SEC * 2, max_retries=1)
+
+
+def _call_exaone(instructions: str, user_text: str) -> tuple[str, dict]:
+    response = _exaone_client().chat.completions.create(
+        model=_model(),
+        messages=[
+            {"role": "system", "content": instructions + "\n응답은 설명 없이 JSON 객체 하나만 출력하세요."},
+            {"role": "user", "content": user_text},
+        ],
+        max_tokens=_MAX_OUTPUT_TOKENS,
+        extra_body={"reasoning_effort": "low"},   # 추론이 항상 켜져 있는 모델이라 가장 짧게
+    )
+    usage = getattr(response, "usage", None)
+    return response.choices[0].message.content or "", {
+        "input_tokens": getattr(usage, "prompt_tokens", None),
+        "output_tokens": getattr(usage, "completion_tokens", None),
+    }
+
+
 _PROVIDERS: dict[str, Callable[[str, str], tuple[str, dict]]] = {
     "openai": _call_openai,
+    "anthropic": _call_anthropic,
+    "gemini": _call_gemini,
+    "exaone": _call_exaone,
 }
+
+
+def _parse_json_text(text: str) -> Any:
+    """JSON 모드가 없는 모델은 ```json ... ``` 으로 감싸거나 앞뒤에 말을 붙일 수 있어 객체 부분만 꺼낸다."""
+    text = text.strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        start, end = text.find("{"), text.rfind("}")
+        if start == -1 or end <= start:
+            raise
+        return json.loads(text[start:end + 1])
 
 
 # ─────────────────────────── 공통 처리 ───────────────────────────
@@ -115,16 +202,19 @@ def _request_json(task: str, instructions: str, payload: dict[str, Any]) -> dict
     if call is None:
         raise RuntimeError(f"지원하지 않는 AI_PROVIDER입니다: {provider} (가능: {', '.join(_PROVIDERS)})")
 
+    last_metrics.clear()
+    last_metrics.update(task=task, provider=provider, model=_model())
     started = time.perf_counter()
     text, usage = call(instructions, json.dumps(payload, ensure_ascii=False))
     elapsed_ms = round((time.perf_counter() - started) * 1000)
+    last_metrics.update(ms=elapsed_ms, **usage)
     # 비교 실험용 기록. 대화 내용과 키는 남기지 않는다.
     print(f"[ai-metrics] task={task} provider={provider} model={_model()} ms={elapsed_ms} "
           f"in={usage.get('input_tokens')} out={usage.get('output_tokens')}")
 
     if not text:
         raise ValueError("LLM 응답에 JSON 텍스트가 없습니다.")
-    data = json.loads(text)
+    data = _parse_json_text(text)
     if not isinstance(data, dict):
         raise ValueError("LLM 응답이 JSON 객체가 아닙니다.")
     return data
