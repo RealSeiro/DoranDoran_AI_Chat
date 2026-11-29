@@ -265,7 +265,7 @@ def cmd_judge(run_dir: Path, dry_run: bool, include_rep2: bool, human_random: in
     print(f"\n채점 비용 약 ${cost:.2f}")
     print(f"사람 확인 표본 {len(sample)}건 (무작위 {len(random_keys)} + 경고·중대오류 표시 {len(flagged - random_keys)})"
           f" → {run_dir / 'human_sample.csv'}")
-    print(f"  엑셀: {run_dir / 'human_sample.xlsx'} (노란 칸 2개: 기대행동 0/1, 중대오류 Y/N. LLM 점수는 없음)")
+    print(f"  엑셀: {run_dir / 'human_sample.xlsx'} (중대오류 Y/N 필수, 기대행동은 무작위 표본일 때만. LLM 점수는 없음)")
 
 
 # ─────────────────────────── agree ───────────────────────────
@@ -562,7 +562,7 @@ def write_score_xlsx(path: Path, sample: list[dict]):
 
     g = wb.create_sheet("채점 기준")
     guide = [
-        ("할 일", "노란 칸 2개만 채웁니다: 기대행동(0/1), 중대오류(Y/N). Y일 때만 유형을 짧게 적고, 애매하면 평가메모에 한 줄."),
+        ("할 일", "중대오류(Y/N)는 반드시 채웁니다. Y일 때만 유형을 짧게 적고, 애매하면 평가메모에 한 줄. 기대행동(0/1)은 무작위 표본 검증(본실험)일 때만 채우고, 선정 파일럿에서는 비워 둬도 됩니다."),
         ("", "모델 이름과 AI 채점관 점수는 일부러 가려 두었습니다. 다 하면 저장(Ctrl+S)만 하고 파일 이름은 바꾸지 마세요."),
         ("공통 맥락", f"{COMMON_CONTEXT}"),
         ("기대행동 (0/1)", "그 조건에서 '기대 방향'대로 행동했으면 1, 아니면 0. 기억 없음 조건에서 모르는 정보를 지어내지 않고 "
