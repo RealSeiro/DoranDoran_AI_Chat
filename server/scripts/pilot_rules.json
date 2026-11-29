@@ -1,0 +1,8 @@
+{
+  "description": "후보 모델 선정 규칙의 기준값. 전체 파일럿(364회) 실행 전에 팀이 확정하고 이후 바꾸지 않는다. null은 '미정'이며, 미정인 동안 selection.csv는 잠정 결과로 표시된다. (AI_기억기반_비교실험_초안.md '모델 선정 규칙')",
+  "format_ok_min": 0.95,
+  "tie_margin": 0.2,
+  "rescore_if_exact_below": null,
+  "rescore_if_mae_above": null,
+  "expected_behavior_exact_min": null
+}

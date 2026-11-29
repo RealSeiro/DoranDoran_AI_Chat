@@ -259,6 +259,9 @@ def main():
             "avg_input_tokens": round(sum(r["input_tokens"] for r in got) / len(got)) if got else 0,
             "avg_output_tokens": round(sum(r["output_tokens"] for r in got) / len(got)) if got else 0,
             "total_cost_usd": round(sum(r["cost_usd"] for r in rs), 4),
+            "valid_responses": len(ok),
+            # 호출 실패가 많은 모델은 총비용이 낮아 보이므로, 비교에는 유효 응답 1건당 비용을 쓴다
+            "cost_per_valid_usd": round(sum(r["cost_usd"] for r in rs) / len(ok), 6) if ok else "계산 불가",
         })
     with open(out_dir / "summary.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(summary[0].keys()))
@@ -268,7 +271,8 @@ def main():
     print("\n모델별 요약")
     for s in summary:
         print(f"  {s['model']:<22} 호출성공 {s['call_ok_rate']:.0%}  형식준수 {s['format_ok_rate']:.0%}  "
-              f"자동경고 {s['auto_flag_total']}  평균 {s['avg_ms']}ms  비용 ${s['total_cost_usd']}")
+              f"자동경고 {s['auto_flag_total']}  평균 {s['avg_ms']}ms  비용 ${s['total_cost_usd']}"
+              f" (유효 {s['valid_responses']}건, 건당 ${s['cost_per_valid_usd']})")
     print(f"\n결과 저장: {out_dir}")
     print(f"다음 단계: python scripts/pilot_judge.py judge \"{out_dir}\"")
 

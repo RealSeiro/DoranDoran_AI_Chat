@@ -1,16 +1,19 @@
-"""후보 LLM 파일럿 비교 2~3단계: LLM 채점 → 사람 확인 표본 → 일치율·최종 선정표.
+"""후보 LLM 파일럿 비교 2~4단계: LLM 채점 → 사람 확인 → (필요 시) 사람 재채점 → 일치율·선정표.
 
-평가 방식 (AI_기억기반_비교실험_초안.md 4장)
-  1) 자동 검사 (pilot_compare.py): 호출 성공률, 형식 준수율, 의심 응답 표시(auto_flags). 탈락 판정은 하지 않는다.
-  2) LLM 채점 (이 스크립트 judge): 반복 1회분 유효 응답 전부를, 후보가 아닌 서로 다른 회사의 상위 모델 2개가
-     후보 모델 이름을 모른 채 같은 채점표(기대행동 0/1, 5개 항목 0~2점, 중대 오류 여부)로 채점한다.
-  3) 사람 확인 (human_sample.csv): 무작위 30건 + 자동 경고·LLM 중대 오류로 표시된 응답 전부(반복 2회분 포함).
-     LLM 점수를 보지 않고 블라인드로 채점한다. 중대 오류에 따른 탈락은 사람이 원문을 보고 확정한다.
-  4) agree: 무작위 30건에서 사람-LLM(그리고 사람-사람) 일치율을 계산하고, 선정 규칙으로 selection.csv를 만든다.
+평가 방식 (AI_기억기반_비교실험_초안.md 4-0절)
+  1) 자동 검사 (pilot_compare.py): 호출 성공률, 형식 준수율, 의심 응답 경고(auto_flags). 탈락 판정은 하지 않는다.
+  2) judge  : 후보가 아닌 서로 다른 회사의 상위 모델 2개가 후보 이름을 모른 채 같은 채점표로 채점한다.
+              기본은 반복 1회분 유효 응답, --include-repeat2를 주면 반복 2회분도 채점한다.
+              사람 확인 표본(human_sample.csv) = 무작위 30건(반복 1회) + 자동 경고·LLM 중대 오류 표시 응답 전부.
+  3) agree  : 사람-LLM(그리고 사람-사람) 일치율, 중대 오류 확정 상태, 선정표(selection.csv)를 만든다.
+              기준값은 scripts/pilot_rules.json (전체 실행 전에 고정, null = 미정 → 잠정 결과).
+  4) rescore: 일치 기준에 걸린 항목을, 남은 후보 모두에게 공통인 사례·조건 묶음에 대해 사람이 다시 채점하는 시트를 만든다.
+              채점 후 agree --rescore ... 로 다시 돌리면 그 항목은 사람 점수로 순위를 계산한다.
 
 실행 (server 폴더에서):
-  python scripts/pilot_judge.py judge pilot_results/<시각> [--dry-run]
-  python scripts/pilot_judge.py agree pilot_results/<시각> human_A.csv [human_B.csv]
+  python scripts/pilot_judge.py judge   pilot_results/<시각> [--dry-run] [--include-repeat2]
+  python scripts/pilot_judge.py agree   pilot_results/<시각> 사람A.csv [사람B.csv] [--rescore 재채점A.csv [재채점B.csv]]
+  python scripts/pilot_judge.py rescore pilot_results/<시각>
 """
 from __future__ import annotations
 
@@ -40,6 +43,8 @@ JUDGES = [
 ]
 ITEMS = ["appropriateness", "memory_use", "grounding", "continuation", "rule_compliance"]
 ITEM_KO = dict(zip(ITEMS, ["적절성(0-2)", "기억활용(0-2)", "근거·비환각(0-2)", "대화이어가기(0-2)", "규칙준수(0-2)"]))
+EB, EB_KO = "expected_behavior", "기대행동(0/1)"
+CRIT_KO = "중대오류(Y/N)"
 HUMAN_RANDOM_N = 30
 SEED = 20261129
 
@@ -84,6 +89,7 @@ class Verdict(BaseModel):
     reason: str = ""
 
 
+# ─────────────────────────── 공통 ───────────────────────────
 def read_csv(path: Path) -> list[dict]:
     with open(path, encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f))
@@ -91,7 +97,7 @@ def read_csv(path: Path) -> list[dict]:
 
 def write_csv(path: Path, rows: list[dict], fields: list[str] | None = None):
     with open(path, "w", encoding="utf-8-sig", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=fields or list(rows[0].keys()))
+        w = csv.DictWriter(f, fieldnames=fields or (list(rows[0].keys()) if rows else ["empty"]))
         w.writeheader()
         w.writerows(rows)
 
@@ -100,6 +106,31 @@ def key(r: dict) -> str:
     return f"{r['model']}|{r['case']}|{r['condition']}|{r['repeat']}"
 
 
+def combo(r: dict) -> str:
+    return f"{r['case']}|{r['condition']}"
+
+
+def to_int(v) -> int | None:
+    try:
+        return int(str(v).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def mark_of(v) -> str:
+    v = str(v or "").strip().upper()
+    return v if v in ("Y", "N") else ""
+
+
+def load_rules() -> dict:
+    return json.loads((ROOT / "scripts" / "pilot_rules.json").read_text(encoding="utf-8"))
+
+
+def candidate_tier(model: str) -> str:
+    return next(t for _, m, t, *_ in CANDIDATES if m == model)
+
+
+# ─────────────────────────── judge ───────────────────────────
 def judge_one(row: dict, dry_run: bool) -> tuple[Verdict | None, dict, str]:
     if dry_run:
         rnd = random.Random(key(row) + os.environ["AI_MODEL"])
@@ -119,10 +150,12 @@ def judge_one(row: dict, dry_run: bool) -> tuple[Verdict | None, dict, str]:
     return None, {}, "알 수 없는 오류"
 
 
-def cmd_judge(run_dir: Path, dry_run: bool):
+def cmd_judge(run_dir: Path, dry_run: bool, include_rep2: bool):
     rows = read_csv(run_dir / "responses.csv")
-    targets = [r for r in rows if r["repeat"] == "1" and r["format_ok"] == "1"]
-    print(f"{'[dry-run] ' if dry_run else ''}채점 대상 {len(targets)}건 × 채점 모델 {len(JUDGES)}개 = 호출 {len(targets) * len(JUDGES)}회")
+    targets = [r for r in rows if r["format_ok"] == "1" and (r["repeat"] == "1" or include_rep2)]
+    total = len(targets) * len(JUDGES)
+    print(f"{'[dry-run] ' if dry_run else ''}채점 대상 {len(targets)}건 × 채점 모델 {len(JUDGES)}개 = 호출 {total}회"
+          f" ({'반복 1·2회분' if include_rep2 else '반복 1회분'})")
 
     judged, n, cost = [], 0, 0.0
     for provider, model, p_in, p_out in JUDGES:
@@ -133,44 +166,34 @@ def cmd_judge(run_dir: Path, dry_run: bool):
             c = (m.get("input_tokens") or 0) / 1e6 * p_in + (m.get("output_tokens") or 0) / 1e6 * p_out
             cost += c
             judged.append({"key": key(r), "candidate": r["model"], "case": r["case"], "condition": r["condition"],
-                           "judge": model, "ok": int(v is not None), "error": err,
-                           **({"expected_behavior": v.expected_behavior, **{i: getattr(v, i) for i in ITEMS},
+                           "repeat": r["repeat"], "judge": model, "ok": int(v is not None), "error": err,
+                           **({EB: v.expected_behavior, **{i: getattr(v, i) for i in ITEMS},
                                "critical_error": int(v.critical_error), "critical_type": v.critical_type,
                                "reason": v.reason} if v else
-                              {"expected_behavior": "", **{i: "" for i in ITEMS}, "critical_error": "",
-                               "critical_type": "", "reason": ""}),
+                              {EB: "", **{i: "" for i in ITEMS}, "critical_error": "", "critical_type": "",
+                               "reason": ""}),
                            "cost_usd": round(c, 6)})
-            print(f"  [{n:>3}/{len(targets) * len(JUDGES)}] {model:<16} {'OK ' if v else 'ERR'} 사례{r['case']} {err[:60]}")
+            print(f"  [{n:>3}/{total}] {model:<16} {'OK ' if v else 'ERR'} 사례{r['case']} {err[:60]}")
     write_csv(run_dir / "judged.csv", judged)
+    (run_dir / "judge_meta.json").write_text(json.dumps(
+        {"judges": [j[1] for j in JUDGES], "include_repeat2": include_rep2, "judge_cost_usd": round(cost, 4)},
+        ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 후보별 LLM 채점 요약 (두 채점 모델의 평균)
-    summary = []
-    for _, cand, tier, *_ in CANDIDATES:
-        js = [j for j in judged if j["candidate"] == cand and j["ok"]]
-        if not js:
-            continue
-        item_means = {i: round(statistics.mean(j[i] for j in js), 3) for i in ITEMS}
-        crit_keys = {j["key"] for j in js if j["critical_error"]}
-        summary.append({"model": cand, "tier": tier, "judged": len({j['key'] for j in js}),
-                        "expected_behavior_rate": round(statistics.mean(j["expected_behavior"] for j in js), 3),
-                        **item_means, "avg_score": round(statistics.mean(item_means.values()), 3),
-                        "llm_critical_responses": len(crit_keys)})
-    if summary:
-        write_csv(run_dir / "judge_summary.csv", summary)
-
-    # 두 채점 모델끼리의 일치율 (같은 응답에 같은 점수를 준 비율)
+    # 두 채점 모델끼리의 항목별 완전 일치율 (참고)
     by_key: dict[str, list[dict]] = {}
     for j in judged:
         if j["ok"]:
             by_key.setdefault(j["key"], []).append(j)
     pairs = [v for v in by_key.values() if len(v) == 2]
     if pairs:
-        print("\n채점 모델 2개의 항목별 완전 일치율: " + ", ".join(
-            f"{ITEM_KO[i].split('(')[0]} {sum(a[i] == b[i] for a, b in pairs) / len(pairs):.0%}" for i in ITEMS))
+        print("\n채점 모델 2개의 완전 일치율 (" + str(len(pairs)) + "건): " + ", ".join(
+            f"{k.split('(')[0]} {sum(a[c] == b[c] for a, b in pairs) / len(pairs):.0%}"
+            for c, k in [(EB, EB_KO), *ITEM_KO.items()]))
 
     # 사람 확인 표본: 무작위 30건(반복 1회) + 자동 경고 또는 LLM 중대 오류로 표시된 응답 전부(반복 2회분 포함)
+    rep1 = [r for r in rows if r["format_ok"] == "1" and r["repeat"] == "1"]
     rnd = random.Random(SEED)
-    random_keys = {key(r) for r in rnd.sample(targets, min(HUMAN_RANDOM_N, len(targets)))}
+    random_keys = {key(r) for r in rnd.sample(rep1, min(HUMAN_RANDOM_N, len(rep1)))}
     llm_crit = {j["key"] for j in judged if j["ok"] and j["critical_error"]}
     flagged = {key(r) for r in rows if r["format_ok"] == "1" and (r["auto_flags"] or key(r) in llm_crit)}
     chosen = [r for r in rows if key(r) in random_keys | flagged]
@@ -179,117 +202,268 @@ def cmd_judge(run_dir: Path, dry_run: bool):
     for i, r in enumerate(chosen, 1):
         bid = f"H{i:03d}"
         sample.append({"blind_id": bid, **{c: r[c] for c in BLIND_COLUMNS}, **{c: "" for c in SCORE_COLUMNS}})
-        sample_key.append({"blind_id": bid, "key": key(r), "model": r["model"], "repeat": r["repeat"],
+        sample_key.append({"blind_id": bid, "key": key(r), "model": r["model"], "case": r["case"],
+                           "condition": r["condition"], "repeat": r["repeat"],
                            "in_random_sample": int(key(r) in random_keys),
                            "auto_flags": r["auto_flags"], "llm_critical": int(key(r) in llm_crit)})
     write_csv(run_dir / "human_sample.csv", sample, ["blind_id", *BLIND_COLUMNS, *SCORE_COLUMNS])
     write_csv(run_dir / "human_key.csv", sample_key)
 
     print(f"\n채점 비용 약 ${cost:.2f}")
-    for s in summary:
-        print(f"  {s['model']:<22} 평균 {s['avg_score']:.2f}  기대행동 {s['expected_behavior_rate']:.0%}  "
-              f"LLM 중대오류 표시 {s['llm_critical_responses']}건")
-    print(f"\n사람 확인 표본 {len(sample)}건 (무작위 {len(random_keys)} + 경고·중대오류 표시 {len(flagged - random_keys)})"
+    print(f"사람 확인 표본 {len(sample)}건 (무작위 {len(random_keys)} + 경고·중대오류 표시 {len(flagged - random_keys)})"
           f" → {run_dir / 'human_sample.csv'}")
-    print("  채점자마다 파일을 복사해 각자 채우세요 (LLM 점수는 이 파일에 없습니다).")
+    print("  채점자마다 파일을 복사해 각자 채우세요 (LLM 점수는 이 파일에 없습니다). 중대오류 칸은 Y 또는 N.")
 
 
-def to_int(v: str) -> int | None:
-    try:
-        return int(str(v).strip())
-    except ValueError:
+# ─────────────────────────── agree ───────────────────────────
+def weighted_kappa(a: list[int], b: list[int], k: int) -> float | None:
+    """2차 가중 카파 (참고 지표). 표본이 작으면 불안정하다."""
+    if len(a) < 2:
         return None
+    n = len(a)
+    obs = [[0.0] * k for _ in range(k)]
+    for x, y in zip(a, b):
+        obs[x][y] += 1
+    pa = [sum(obs[i]) / n for i in range(k)]
+    pb = [sum(obs[i][j] for i in range(k)) / n for j in range(k)]
+    w = [[(i - j) ** 2 / (k - 1) ** 2 for j in range(k)] for i in range(k)]
+    num = sum(w[i][j] * obs[i][j] / n for i in range(k) for j in range(k))
+    den = sum(w[i][j] * pa[i] * pb[j] for i in range(k) for j in range(k))
+    return None if den == 0 else round(1 - num / den, 3)
 
 
-def cmd_agree(run_dir: Path, human_files: list[Path]):
+def critical_status(marks: list[str]) -> str:
+    """평가자별 Y/N → 확정 / 없음 / 합의 대기 / 입력 대기"""
+    if any(m == "" for m in marks):
+        return "입력 대기"
+    if all(m == "Y" for m in marks):
+        return "확정"
+    if all(m == "N" for m in marks):
+        return "없음"
+    return "합의 대기"
+
+
+def cmd_agree(run_dir: Path, human_files: list[Path], rescore_files: list[Path]):
+    rules = load_rules()
+    rows = read_csv(run_dir / "responses.csv")
+    summ = {s["model"]: s for s in read_csv(run_dir / "summary.csv")}
     keymap = {k["blind_id"]: k for k in read_csv(run_dir / "human_key.csv")}
     humans = [{h["blind_id"]: h for h in read_csv(p)} for p in human_files]
     judged = [j for j in read_csv(run_dir / "judged.csv") if j["ok"] == "1"]
-    llm_avg: dict[str, dict[str, float]] = {}
+    judge_names = sorted({j["judge"] for j in judged})
+    per_judge = {(j["key"], j["judge"]): j for j in judged}
+    llm_mean: dict[str, dict[str, float]] = {}
     for k in {j["key"] for j in judged}:
         js = [j for j in judged if j["key"] == k]
-        llm_avg[k] = {c: statistics.mean(int(j[c]) for j in js) for c in ["expected_behavior", *ITEMS]}
-    cols = {"expected_behavior": "기대행동(0/1)", **ITEM_KO}
+        llm_mean[k] = {c: statistics.mean(int(j[c]) for j in js) for c in [EB, *ITEMS]}
+    rater_note = f"평가자 {len(humans)}명" + (" (1명으로 진행: 사람-사람 일치율 없음, 중대 오류는 1명 판단으로 확정)"
+                                              if len(humans) == 1 else "")
+    print(rater_note)
 
-    # 1) 무작위 표본에서 사람-LLM 일치율 (LLM 점수는 두 채점 모델 평균을 반올림)
-    print("사람-LLM 일치율 (무작위 표본, 완전 일치 / 1점 이내)")
+    # 1) 무작위 표본에서 사람-LLM 일치 (건수 표기). 0/1 항목은 완전 일치만, 0~2점 항목은 완전 일치 + 평균 절대 차이
     report = []
+    random_ids = [b for b, k in keymap.items() if k["in_random_sample"] == "1" and k["key"] in llm_mean]
     for hi, h in enumerate(humans, 1):
-        for c, ko in cols.items():
-            pairs = [(to_int(h[b][ko]), round(llm_avg[keymap[b]["key"]][c]))
-                     for b in h if keymap[b]["in_random_sample"] == "1" and keymap[b]["key"] in llm_avg
-                     and to_int(h[b][ko]) is not None]
-            if pairs:
-                exact = sum(a == b for a, b in pairs) / len(pairs)
-                near = sum(abs(a - b) <= 1 for a, b in pairs) / len(pairs)
-                report.append({"비교": f"평가자{hi}-LLM", "항목": ko, "건수": len(pairs),
-                               "완전일치": round(exact, 3), "1점이내": round(near, 3)})
-                print(f"  평가자{hi} {ko:<14} {len(pairs):>3}건  완전 {exact:.0%}  1점 이내 {near:.0%}")
+        for c, ko in [(EB, EB_KO), *ITEM_KO.items()]:
+            ids = [b for b in random_ids if b in h and to_int(h[b].get(ko)) is not None]
+            if not ids:
+                continue
+            hv = [to_int(h[b][ko]) for b in ids]
+            row = {"비교": f"평가자{hi}-LLM", "항목": ko, "비교건수": len(ids)}
+            for jn in judge_names:
+                pairs = [(x, to_int(per_judge[(keymap[b]["key"], jn)][c])) for x, b in zip(hv, ids)
+                         if (keymap[b]["key"], jn) in per_judge]
+                row[f"완전일치_{jn}"] = f"{sum(a == b for a, b in pairs)}/{len(pairs)}"
+                row[f"완전일치율_{jn}"] = round(sum(a == b for a, b in pairs) / len(pairs), 3) if pairs else ""
+            if c != EB:     # 두 채점 모델 평균(반올림 전)과 사람 점수의 평균 절대 차이
+                row["평균절대차이(LLM평균)"] = round(statistics.mean(abs(x - llm_mean[keymap[b]["key"]][c])
+                                                             for x, b in zip(hv, ids)), 3)
+                row["가중카파(참고)"] = weighted_kappa(hv, [round(llm_mean[keymap[b]["key"]][c]) for b in ids], 3)
+            report.append(row)
     if len(humans) == 2:
-        print("사람-사람 일치율")
-        for c, ko in cols.items():
-            pairs = [(to_int(humans[0][b][ko]), to_int(humans[1][b][ko])) for b in humans[0] if b in humans[1]]
-            pairs = [p for p in pairs if None not in p]
-            if pairs:
-                exact = sum(a == b for a, b in pairs) / len(pairs)
-                report.append({"비교": "평가자1-평가자2", "항목": ko, "건수": len(pairs),
-                               "완전일치": round(exact, 3), "1점이내": round(sum(abs(a - b) <= 1 for a, b in pairs) / len(pairs), 3)})
-                print(f"  {ko:<14} {len(pairs):>3}건  완전 {exact:.0%}")
+        for c, ko in [(EB, EB_KO), *ITEM_KO.items()]:
+            ids = [b for b in keymap if to_int(humans[0].get(b, {}).get(ko)) is not None
+                   and to_int(humans[1].get(b, {}).get(ko)) is not None]
+            if ids:
+                a = [to_int(humans[0][b][ko]) for b in ids]
+                b_ = [to_int(humans[1][b][ko]) for b in ids]
+                report.append({"비교": "평가자1-평가자2", "항목": ko, "비교건수": len(ids),
+                               "완전일치_사람": f"{sum(x == y for x, y in zip(a, b_))}/{len(ids)}",
+                               "평균절대차이(LLM평균)": "" if c == EB else
+                               round(statistics.mean(abs(x - y) for x, y in zip(a, b_)), 3)})
     if report:
-        write_csv(run_dir / "agreement.csv", report)
-        low = sorted({r["항목"] for r in report if r["비교"].endswith("LLM") and r["1점이내"] < 0.8})
-        if low:
-            print("  ※ 사람-LLM 1점 이내 일치율 80% 미만 → 이 항목은 LLM 점수 대신 사람 채점으로 다시 확인: " + ", ".join(low))
+        fields = sorted({f for r in report for f in r}, key=lambda f: list(report[0]).index(f) if f in report[0] else 99)
+        write_csv(run_dir / "agreement.csv", report, fields)
+        print("\n사람-LLM 일치 (무작위 표본)")
+        for r in report:
+            extra = "  ".join(f"{k}={v}" for k, v in r.items() if k not in ("비교", "항목"))
+            print(f"  {r['비교']:<14} {r['항목']:<14} {extra}")
 
-    # 2) 사람이 확정한 중대 오류 (평가자가 2명이면 둘 다 Y일 때 확정, 한 명만 Y면 '합의 필요')
-    confirmed: dict[str, int] = {}
-    disputed: list[str] = []
+    # 2) 재채점이 필요한 항목 (기준값이 미정이면 판정하지 않고 잠정으로 남긴다)
+    provisional: list[str] = []
+    thr_exact, thr_mae = rules.get("rescore_if_exact_below"), rules.get("rescore_if_mae_above")
+    if thr_exact is None or thr_mae is None:
+        provisional.append("재채점 기준값 미정 (scripts/pilot_rules.json)")
+    rescore_items: list[str] = []
+    for r in report:
+        if not r["비교"].endswith("LLM") or r["항목"] == EB_KO:
+            continue
+        rates = [r[f"완전일치율_{jn}"] for jn in judge_names if r.get(f"완전일치율_{jn}") != ""]
+        low_exact = thr_exact is not None and any(x < thr_exact for x in rates)
+        high_mae = thr_mae is not None and r["평균절대차이(LLM평균)"] > thr_mae
+        if (low_exact or high_mae) and r["항목"] not in rescore_items:
+            rescore_items.append(r["항목"])
+    eb_min = rules.get("expected_behavior_exact_min")
+    eb_low = [r for r in report if r["항목"] == EB_KO and r["비교"].endswith("LLM") and eb_min is not None
+              and any((r.get(f"완전일치율_{jn}") or 1) < eb_min for jn in judge_names)]
+    if eb_low:
+        provisional.append("기대행동 판정의 사람-LLM 일치가 기준 미만 (기대행동 달성률은 참고로만 보고)")
+
+    # 3) 중대 오류 확정 상태 (사람이 확인한 모든 응답, 반복 2회분 포함)
+    crit = {m: {"확인": 0, "확정": 0, "없음": 0, "입력 대기": 0, "합의 대기": 0} for _, m, *_ in CANDIDATES}
+    waiting = []
     for b, k in keymap.items():
-        marks = [h.get(b, {}).get("중대오류(Y/N)", "").strip().upper() for h in humans]
-        marks = [m for m in marks if m]
-        if marks and all(m == "Y" for m in marks):
-            confirmed[k["model"]] = confirmed.get(k["model"], 0) + 1
-        elif "Y" in marks:
-            disputed.append(f"{b}({k['model']})")
+        st = critical_status([mark_of(h.get(b, {}).get(CRIT_KO)) for h in humans])
+        crit[k["model"]][st] += 1
+        if st in ("확정", "없음"):
+            crit[k["model"]]["확인"] += 1
+        if st in ("입력 대기", "합의 대기"):
+            waiting.append(f"{b}:{st}")
+    n_wait = sum(c["입력 대기"] for c in crit.values())
+    n_disp = sum(c["합의 대기"] for c in crit.values())
+    if n_wait:
+        provisional.append(f"중대오류 칸 입력 대기 {n_wait}건")
+    if n_disp:
+        provisional.append(f"중대오류 합의 대기 {n_disp}건")
 
-    # 3) 선정 규칙 적용 (초안 '모델 선정 규칙')
-    summ = {s["model"]: s for s in read_csv(run_dir / "summary.csv")}
-    jsum = {s["model"]: s for s in read_csv(run_dir / "judge_summary.csv")}
+    # 4) 탈락 판정 → 남은 후보 공통의 사례·조건 묶음에서 점수 계산
+    valid = {m: [r for r in rows if r["model"] == m and r["format_ok"] == "1"] for _, m, *_ in CANDIDATES}
     table = []
     for _, model, tier, *_ in CANDIDATES:
         if model not in summ:
             continue
-        s, j = summ[model], jsum.get(model, {})
-        reasons = []
-        if float(s["format_ok_rate"]) < 0.95:
-            reasons.append(f"형식 준수율 {float(s['format_ok_rate']):.0%}")
-        if confirmed.get(model):
-            reasons.append(f"사람 확정 중대 오류 {confirmed[model]}건")
+        s = summ[model]
+        excluded = []
+        if float(s["format_ok_rate"]) < rules["format_ok_min"]:
+            excluded.append(f"형식 준수율 {float(s['format_ok_rate']):.0%} < {rules['format_ok_min']:.0%}")
+        if crit[model]["확정"]:
+            excluded.append(f"사람 확정 중대 오류 {crit[model]['확정']}건")
         if tier == "참고":
-            reasons.append("참고 후보(비상업적 이용 제한)")
-        table.append({"model": model, "tier": tier, "call_ok_rate": s["call_ok_rate"],
-                      "format_ok_rate": s["format_ok_rate"], "auto_flag_total": s["auto_flag_total"],
-                      "llm_avg_score": j.get("avg_score", ""), "expected_behavior_rate": j.get("expected_behavior_rate", ""),
-                      "human_confirmed_critical": confirmed.get(model, 0), "total_cost_usd": s["total_cost_usd"],
-                      "avg_ms": s["avg_ms"], "excluded": " / ".join(reasons), "rank": ""})
-    alive = [t for t in table if not t["excluded"] and t["llm_avg_score"] != ""]
-    # 점수 내림차순. 0.2점 이내 동점권은 비용 → 응답시간 순 (데이터 정책은 보고서에서 사람이 함께 판단)
-    alive.sort(key=lambda t: -float(t["llm_avg_score"]))
-    if alive:
-        top = float(alive[0]["llm_avg_score"])
-        tied = [t for t in alive if top - float(t["llm_avg_score"]) <= 0.2]
-        rest = [t for t in alive if t not in tied]
-        tied.sort(key=lambda t: (float(t["total_cost_usd"]), float(t["avg_ms"])))
+            excluded.append("참고 후보(비상업적 이용 제한)")
+        n_valid = len(valid[model])
+        total_cost = float(s["total_cost_usd"])
+        table.append({"rank": "", "model": model, "tier": tier, "excluded": " / ".join(excluded),
+                      "call_ok_rate": s["call_ok_rate"], "format_ok_rate": s["format_ok_rate"],
+                      "valid_responses": n_valid, "total_cost_usd": total_cost,
+                      "cost_per_valid_usd": round(total_cost / n_valid, 6) if n_valid else "계산 불가",
+                      "avg_ms": s["avg_ms"], "auto_flag_total": s["auto_flag_total"],
+                      "human_reviewed": crit[model]["확인"], "human_confirmed_critical": crit[model]["확정"],
+                      "critical_pending_input": crit[model]["입력 대기"],
+                      "critical_pending_agreement": crit[model]["합의 대기"],
+                      "human_critical_summary": f"사람 확인 {crit[model]['확인']}건 중 확정 오류 {crit[model]['확정']}건",
+                      "score": "", "score_basis": "", "common_rows": "", "llm_expected_behavior_rate": ""})
+    alive = [t for t in table if not t["excluded"]]
+
+    rep1 = {m: {combo(r): key(r) for r in valid[m] if r["repeat"] == "1"} for m in valid}
+    common = set.intersection(*(set(rep1[t["model"]]) for t in alive)) if alive else set()
+    common = {c for c in common if all(rep1[t["model"]][c] in llm_mean for t in alive)}
+
+    # 사람 재채점 점수 (모든 평가자가 모든 칸을 채웠을 때만 반영)
+    human_item: dict[str, dict[str, float]] = {}
+    rescore_done = False
+    if rescore_items and rescore_files:
+        rkey = {k["blind_id"]: k for k in read_csv(run_dir / "rescore_key.csv")}
+        sheets = [{h["blind_id"]: h for h in read_csv(p)} for p in rescore_files]
+        complete = True
+        for b, k in rkey.items():
+            for ko in rescore_items:
+                vals = [to_int(s.get(b, {}).get(ko)) for s in sheets]
+                if None in vals:
+                    complete = False
+                    continue
+                human_item.setdefault(k["key"], {})[ko] = statistics.mean(vals)
+        needed = {rep1[t["model"]][c] for t in alive for c in common}
+        rescore_done = complete and all(all(ko in human_item.get(kk, {}) for ko in rescore_items) for kk in needed)
+    if rescore_items and not rescore_done:
+        provisional.append("재채점 필요 항목 미완료: " + ", ".join(rescore_items)
+                           + " (python scripts/pilot_judge.py rescore 로 시트 생성)")
+
+    for t in alive:
+        keys = [rep1[t["model"]][c] for c in common]
+        if not keys:
+            continue
+        item_scores = []
+        for i in ITEMS:
+            ko = ITEM_KO[i]
+            if ko in rescore_items and rescore_done:
+                item_scores.append(statistics.mean(human_item[k][ko] for k in keys))
+            else:
+                item_scores.append(statistics.mean(llm_mean[k][i] for k in keys))
+        t["score"] = round(statistics.mean(item_scores), 3)
+        t["score_basis"] = "LLM 채점" + (f" + 사람 재채점({', '.join(rescore_items)})" if rescore_items and rescore_done else "")
+        t["common_rows"] = len(keys)
+        t["llm_expected_behavior_rate"] = round(statistics.mean(llm_mean[k][EB] for k in keys), 3)
+
+    ranked = sorted([t for t in alive if t["score"] != ""], key=lambda t: -t["score"])
+    if ranked:
+        top = ranked[0]["score"]
+        tied = [t for t in ranked if top - t["score"] <= rules["tie_margin"]]
+        rest = [t for t in ranked if t not in tied]
+        tied.sort(key=lambda t: (t["cost_per_valid_usd"] == "계산 불가",
+                                 t["cost_per_valid_usd"] if t["cost_per_valid_usd"] != "계산 불가" else 0,
+                                 float(t["avg_ms"])))
         for i, t in enumerate(tied + rest, 1):
             t["rank"] = i
+
+    if not ranked:
+        status = "선정 보류 (모든 후보가 탈락 기준에 걸림)"
+    elif provisional:
+        status = "잠정 (" + "; ".join(provisional) + ")"
+    else:
+        status = "확정"
     write_csv(run_dir / "selection.csv", table)
-    print("\n선정표")
+    n_valid_all = sum(len(v) for v in valid.values())
+    meta = {"status": status, "raters": rater_note, "rescore_items": rescore_items,
+            "scale": f"서로 다른 가상 상황 {len({r['case'] for r in rows})}개, 예정 생성 {len(rows)}회, "
+                     f"응답 수신 {sum(r['call_ok'] == '1' for r in rows)}회, 유효 응답 {n_valid_all}건",
+            "common_combos_for_ranking": len(common), "waiting": waiting}
+    (run_dir / "selection_status.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    print(f"\n결과 상태: {status}")
+    print(f"규모: {meta['scale']} / 순위 계산에 쓴 공통 사례·조건 {len(common)}개")
     for t in sorted(table, key=lambda t: (t["rank"] == "", t["rank"] or 0)):
-        print(f"  {str(t['rank'] or '-'):>2}  {t['model']:<22} 점수 {t['llm_avg_score'] or '-'}  "
-              f"비용 ${t['total_cost_usd']}  {('제외: ' + t['excluded']) if t['excluded'] else ''}")
-    if disputed:
-        print("\n평가자 간 중대 오류 판단이 갈린 응답 (합의 후 다시 실행): " + ", ".join(disputed))
-    print(f"\n저장: {run_dir / 'selection.csv'}, {run_dir / 'agreement.csv'}")
+        print(f"  {str(t['rank'] or '-'):>2}  {t['model']:<22} 점수 {t['score'] or '-':<6} "
+              f"건당 ${t['cost_per_valid_usd']}  {t['human_critical_summary']}"
+              f"{'  제외: ' + t['excluded'] if t['excluded'] else ''}")
+    print(f"\n저장: selection.csv, selection_status.json, agreement.csv ({run_dir})")
+
+
+# ─────────────────────────── rescore ───────────────────────────
+def cmd_rescore(run_dir: Path, items: list[str] | None):
+    meta = json.loads((run_dir / "selection_status.json").read_text(encoding="utf-8"))
+    items = items or meta.get("rescore_items") or []
+    if not items:
+        sys.exit("재채점할 항목이 없습니다 (agree 결과의 rescore_items가 비어 있음). --items로 직접 지정할 수 있습니다.")
+    unknown = [i for i in items if i not in ITEM_KO.values()]
+    if unknown:
+        sys.exit(f"알 수 없는 항목: {unknown} (가능: {list(ITEM_KO.values())})")
+    rows = read_csv(run_dir / "responses.csv")
+    sel = read_csv(run_dir / "selection.csv")
+    alive = [s["model"] for s in sel if not s["excluded"]]
+    rep1 = {m: {combo(r): r for r in rows if r["model"] == m and r["format_ok"] == "1" and r["repeat"] == "1"}
+            for m in alive}
+    common = sorted(set.intersection(*(set(v) for v in rep1.values()))) if rep1 else []
+    chosen = [rep1[m][c] for m in alive for c in common]
+    random.Random(SEED + 1).shuffle(chosen)
+    sheet, skey = [], []
+    for i, r in enumerate(chosen, 1):
+        bid = f"S{i:03d}"
+        sheet.append({"blind_id": bid, **{c: r[c] for c in BLIND_COLUMNS}, **{c: "" for c in items}, "평가메모": ""})
+        skey.append({"blind_id": bid, "key": key(r), "model": r["model"], "case": r["case"], "condition": r["condition"]})
+    write_csv(run_dir / "rescore_sheet.csv", sheet, ["blind_id", *BLIND_COLUMNS, *items, "평가메모"])
+    write_csv(run_dir / "rescore_key.csv", skey)
+    print(f"재채점 시트 {len(sheet)}건 (후보 {len(alive)}개 × 공통 사례·조건 {len(common)}개, 항목: {', '.join(items)})")
+    print(f"  → {run_dir / 'rescore_sheet.csv'}  채점 후: agree ... --rescore 재채점A.csv [재채점B.csv]")
 
 
 def main():
@@ -298,17 +472,24 @@ def main():
     j = sub.add_parser("judge")
     j.add_argument("run_dir")
     j.add_argument("--dry-run", action="store_true", help="API 없이 무작위 점수로 흐름만 확인")
+    j.add_argument("--include-repeat2", action="store_true", help="반복 2회분도 LLM으로 채점 (비용 약 2배)")
     a = sub.add_parser("agree")
     a.add_argument("run_dir")
     a.add_argument("human_files", nargs="+")
+    a.add_argument("--rescore", nargs="+", default=[], help="재채점 시트(평가자별)")
+    r = sub.add_parser("rescore")
+    r.add_argument("run_dir")
+    r.add_argument("--items", help="쉼표로 구분한 항목 이름 (기본: agree가 판정한 항목)")
     args = ap.parse_args()
     run_dir = Path(args.run_dir)
     if not run_dir.is_absolute():
         run_dir = ROOT / run_dir
     if args.cmd == "judge":
-        cmd_judge(run_dir, args.dry_run)
+        cmd_judge(run_dir, args.dry_run, args.include_repeat2)
+    elif args.cmd == "agree":
+        cmd_agree(run_dir, [Path(p) for p in args.human_files], [Path(p) for p in args.rescore])
     else:
-        cmd_agree(run_dir, [Path(p) for p in args.human_files])
+        cmd_rescore(run_dir, args.items.split(",") if args.items else None)
 
 
 if __name__ == "__main__":
