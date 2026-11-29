@@ -91,8 +91,14 @@ class Verdict(BaseModel):
 
 # ─────────────────────────── 공통 ───────────────────────────
 def read_csv(path: Path) -> list[dict]:
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        return list(csv.DictReader(f))
+    # 엑셀에서 'CSV(쉼표로 분리)'로 저장하면 한글 Windows 인코딩(cp949)이 될 수 있어 둘 다 받는다
+    for enc in ("utf-8-sig", "cp949"):
+        try:
+            with open(path, encoding=enc, newline="") as f:
+                return list(csv.DictReader(f))
+        except UnicodeDecodeError:
+            continue
+    raise ValueError(f"{path}: UTF-8도 cp949도 아닌 파일입니다. 엑셀에서 'CSV UTF-8'로 저장해 주세요.")
 
 
 def write_csv(path: Path, rows: list[dict], fields: list[str] | None = None):
