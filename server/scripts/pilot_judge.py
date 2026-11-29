@@ -588,11 +588,13 @@ def read_sheet(path: Path) -> list[dict]:
         return read_csv(path)
     from openpyxl import load_workbook
 
-    ws = load_workbook(path, data_only=True)["채점"]
+    # read_only: 엑셀에서 저장한 파일의 서식 정보가 바뀌어도 값만 읽는다
+    ws = load_workbook(path, data_only=True, read_only=True)["채점"]
     back = {v: k for k, v in SHEET_LABEL.items()}
-    header = [back.get(str(c.value), str(c.value)) for c in ws[1]]
+    all_rows = list(ws.iter_rows(values_only=True))
+    header = [back.get(str(v), str(v)) for v in all_rows[0]]
     out = []
-    for row in ws.iter_rows(min_row=2, values_only=True):
+    for row in all_rows[1:]:
         if row and row[0]:
             out.append({h: ("" if v is None else str(v).strip()) for h, v in zip(header, row)})
     return out
