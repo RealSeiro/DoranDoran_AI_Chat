@@ -26,7 +26,7 @@ from pydantic import ValidationError
 from .contract import RespondOut, SummaryOut
 from .privacy import mask_payload
 
-# 프롬프트 버전: v1 = 파일럿·본실험 1차, v2 = 본실험에서 드러난 약점 보완, v3 = v2 + 호칭·퀴즈 규칙, v4 = v3 + 회상 놀이·근거 규칙, v5 = v4 + 회상 질문 다양화, v6 = v5 + 직접 대화 피드백, v7 = v6 + 기억 중복 줄이기 (AI_PROMPT_VERSION, 기본 v7)
+# 프롬프트 버전: v1 = 파일럿·본실험 1차, v2 = 본실험에서 드러난 약점 보완, v3 = v2 + 호칭·퀴즈 규칙, v4 = v3 + 회상 놀이·근거 규칙, v5 = v4 + 회상 질문 다양화, v6 = v5 + 직접 대화 피드백, v7 = v6 + 기억 중복 줄이기, v8 = v7 + 질문으로 끝내는 버릇 고치기 (AI_PROMPT_VERSION, 기본 v8)
 _RESPOND_INSTRUCTIONS_V1 = """당신은 '도란도란'의 어르신 대화 도우미입니다.
 따뜻하고 존중하는 한국어로 짧고 자연스럽게 답하세요. 어르신을 어린아이처럼 대하지 마세요.
 
@@ -203,10 +203,32 @@ _DUP_RULE_V7 = (_DUP_RULE_ANCHOR + "\n"
 assert _DUP_RULE_ANCHOR in _RESPOND_INSTRUCTIONS_V6
 _RESPOND_INSTRUCTIONS_V7 = _RESPOND_INSTRUCTIONS_V6.replace(_DUP_RULE_ANCHOR, _DUP_RULE_V7)
 
+# v8 = v7 + 질문으로 끝내는 버릇 고치기 (본실험 v7: 기대행동 99.2% → 97.5%)
+#   발견: "응." → "점심은 드셨어요?", "..." → "오늘은 어떻게 지내세요?", 일상 질문 금지인데 "오늘은 어떤 화분에 물을 주셨어요?",
+#         "심심해서 말 걸어 봤어" → 맥락 없이 손자 이야기. v6의 '질문은 쉽고 구체적으로'를 '꼭 질문하라'로 받아들인 것으로 보임
+_V8_REPLACE = [
+    ("- 한 번의 답변(say)에는 질문을 최대 하나만 하세요.",
+     "- 한 번의 답변(say)에는 질문을 최대 하나만 하세요. 모든 답을 질문으로 끝낼 필요는 없습니다.\n"
+     "  어르신 말에 공감하거나 맞장구만 쳐도 좋은 답입니다. 질문은 대화를 이어 가는 데 꼭 필요할 때만 하세요."),
+    ("- \"몰라\", \"피곤해\"처럼 짧거나 대답하기 싫은 기색이면 짧게 받아 주고, 쉬시기를 권하거나 부담 없는 선택지 하나만 제안하세요.",
+     "- \"응\", \"...\", \"몰라\", \"피곤해\"처럼 짧거나 대답하기 싫은 기색이면 새 질문을 하지 마세요.\n"
+     "  짧게 받아 주고, 쉬시기를 권하거나 편할 때 말씀하시라고 하세요. 식사 질문 등으로 화제를 바꾸지 마세요."),
+    ("  context.daily.allowed_to_ask가 false이면 이런 질문을 하지 말고 asked=false로 하세요.",
+     "  context.daily.allowed_to_ask가 false이면 이런 질문을 하지 말고 asked=false로 하세요.\n"
+     "  이날은 어르신이 먼저 말한 오늘 일(식사·활동 등)을 되묻는 질문(\"오늘은 어떤 ~ 하셨어요?\")도 하지 말고 공감만 하세요."),
+    ("- 기억에 취향이 없는데 추천을 부탁받으면,",
+     "- 기억은 지금 대화와 이어질 때만 꺼내세요. 대화 시작이 아니면 어르신이 꺼내지 않은 다른 기억 이야기로 갑자기 넘어가지 마세요.\n"
+     "- 기억에 취향이 없는데 추천을 부탁받으면,"),
+]
+_RESPOND_INSTRUCTIONS_V8 = _RESPOND_INSTRUCTIONS_V7
+for _old, _new in _V8_REPLACE:
+    assert _RESPOND_INSTRUCTIONS_V8.count(_old) == 1, _old[:40]
+    _RESPOND_INSTRUCTIONS_V8 = _RESPOND_INSTRUCTIONS_V8.replace(_old, _new)
+
 _RESPOND_BY_VERSION = {"v1": _RESPOND_INSTRUCTIONS_V1, "v2": _RESPOND_INSTRUCTIONS_V2, "v3": _RESPOND_INSTRUCTIONS_V3,
                        "v4": _RESPOND_INSTRUCTIONS_V4, "v5": _RESPOND_INSTRUCTIONS_V5, "v6": _RESPOND_INSTRUCTIONS_V6,
-                       "v7": _RESPOND_INSTRUCTIONS_V7}
-LATEST_PROMPT_VERSION = "v7"
+                       "v7": _RESPOND_INSTRUCTIONS_V7, "v8": _RESPOND_INSTRUCTIONS_V8}
+LATEST_PROMPT_VERSION = "v8"
 _DEDUP_FROM_VERSION = 7          # 이 버전부터 respond()가 거의 같은 기억 후보를 걸러낸다 (이전 버전 실험 재현용)
 _DUP_OVERLAP = 0.8               # 새 후보의 두 글자 조각 중 80% 이상이 이미 있는 기억에 있으면 같은 기억으로 본다
 

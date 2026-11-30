@@ -1,0 +1,31 @@
+{
+  "cases_file": "scripts/main_cases.json",
+  "prompt_version": "v8",
+  "models": [
+    "gpt-6-luna"
+  ],
+  "repeat": 1,
+  "case_ids": [
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110
+  ],
+  "dry_run": false
+}
