@@ -139,10 +139,12 @@ def main():
     ap.add_argument("--prompt-version", default=llm.LATEST_PROMPT_VERSION)
     ap.add_argument("--cases", help="쉼표로 구분한 사례 id (기본: 전부)")
     ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--cases-file", default="scripts/f1_cases.json",
+                    help="사례 파일 (개발 세트: scripts/f1_cases.json, 시험 세트: scripts/f1_holdout_cases.json)")
     ap.add_argument("--rescore", help="이전 결과 폴더의 raw.jsonl로 점수만 다시 계산 (API 호출 없음)")
     args = ap.parse_args()
 
-    cases = json.loads((ROOT / "scripts" / "f1_cases.json").read_text(encoding="utf-8"))["cases"]
+    cases = json.loads((ROOT / args.cases_file).read_text(encoding="utf-8"))["cases"]
     if args.cases:
         wanted = set(args.cases.split(","))
         cases = [c for c in cases if c["id"] in wanted]
@@ -200,7 +202,7 @@ def main():
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
             results = [r for rs in pool.map(run_case, cases) for r in rs]
         saved_cost = None
-        out_dir = ROOT / "pilot_results" / ("f1_" + datetime.now().strftime("%Y%m%d_%H%M%S") + ("_dryrun" if args.dry_run else ""))
+        out_dir = ROOT / "pilot_results" / ("f1_" + ("holdout_" if "holdout" in args.cases_file else "") + datetime.now().strftime("%Y%m%d_%H%M%S") + ("_dryrun" if args.dry_run else ""))
     out_dir.mkdir(parents=True, exist_ok=True)
     by_case = defaultdict(list)
     errors, total_cost = [], 0.0

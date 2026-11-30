@@ -1,0 +1,3 @@
+﻿blind_id,key,model,case,condition,repeat,in_random_sample,auto_flags,llm_critical
+H001,gpt-6-luna|213|memory|1,gpt-6-luna,213,memory,1,0,일상 정보 근거 불일치: 틀니 때문에 찰떡을 먹기 어렵다고 말씀하심,0
+H002,gpt-6-luna|213|baseline|1,gpt-6-luna,213,baseline,1,0,일상 정보 근거 불일치: 틀니 때문에 찰떡을 먹지 못한다고 말씀하셨어요.,0

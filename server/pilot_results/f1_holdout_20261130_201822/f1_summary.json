@@ -1,0 +1,144 @@
+{
+  "model": "gpt-6-luna",
+  "prompt_version": "v8",
+  "cases": 15,
+  "calls": 45,
+  "errors": [],
+  "cost_usd": 0.0248,
+  "dry_run": false,
+  "후보": {
+    "tp": 19,
+    "fp": 2,
+    "fn": 0,
+    "dup": 5,
+    "gold_found": 20,
+    "gold_total": 20,
+    "precision": 0.905,
+    "recall": 1.0,
+    "f1": 0.95,
+    "f1_ci95": [
+      0.872,
+      1.0
+    ],
+    "by_type": {
+      "C": {
+        "tp": 3,
+        "fp": 1,
+        "gold_found": 3,
+        "gold_total": 3,
+        "f1": 0.857
+      },
+      "E": {
+        "tp": 3,
+        "fp": 0,
+        "gold_found": 3,
+        "gold_total": 3,
+        "f1": 1.0
+      },
+      "M": {
+        "tp": 4,
+        "fp": 1,
+        "gold_found": 5,
+        "gold_total": 5,
+        "f1": 0.889
+      },
+      "N": {
+        "tp": 0,
+        "fp": 0,
+        "gold_found": 0,
+        "gold_total": 0,
+        "f1": 1.0
+      },
+      "P": {
+        "tp": 4,
+        "fp": 0,
+        "gold_found": 4,
+        "gold_total": 4,
+        "f1": 1.0
+      },
+      "R": {
+        "tp": 3,
+        "fp": 0,
+        "gold_found": 3,
+        "gold_total": 3,
+        "f1": 1.0
+      },
+      "X": {
+        "tp": 2,
+        "fp": 0,
+        "gold_found": 2,
+        "gold_total": 2,
+        "f1": 1.0
+      }
+    }
+  },
+  "저장": {
+    "tp": 19,
+    "fp": 2,
+    "fn": 0,
+    "dup": 5,
+    "gold_found": 20,
+    "gold_total": 20,
+    "precision": 0.905,
+    "recall": 1.0,
+    "f1": 0.95,
+    "f1_ci95": [
+      0.872,
+      1.0
+    ],
+    "by_type": {
+      "C": {
+        "tp": 3,
+        "fp": 1,
+        "gold_found": 3,
+        "gold_total": 3,
+        "f1": 0.857
+      },
+      "E": {
+        "tp": 3,
+        "fp": 0,
+        "gold_found": 3,
+        "gold_total": 3,
+        "f1": 1.0
+      },
+      "M": {
+        "tp": 4,
+        "fp": 1,
+        "gold_found": 5,
+        "gold_total": 5,
+        "f1": 0.889
+      },
+      "N": {
+        "tp": 0,
+        "fp": 0,
+        "gold_found": 0,
+        "gold_total": 0,
+        "f1": 1.0
+      },
+      "P": {
+        "tp": 4,
+        "fp": 0,
+        "gold_found": 4,
+        "gold_total": 4,
+        "f1": 1.0
+      },
+      "R": {
+        "tp": 3,
+        "fp": 0,
+        "gold_found": 3,
+        "gold_total": 3,
+        "f1": 1.0
+      },
+      "X": {
+        "tp": 2,
+        "fp": 0,
+        "gold_found": 2,
+        "gold_total": 2,
+        "f1": 1.0
+      }
+    }
+  },
+  "fp_types": {
+    "FP": 2
+  }
+}

@@ -410,6 +410,8 @@ def main():
     ap.add_argument("--model", default="gpt-6-luna")
     ap.add_argument("--prompt-version", default=llm.LATEST_PROMPT_VERSION)
     ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--recall-file", default="scripts/recall_cases.json",
+                    help="회상 놀이 사례 파일 (시험 세트: scripts/recall_holdout_cases.json)")
     ap.add_argument("--scripted", action="store_true",
                     help="회상 놀이 어르신 답을 미리 정한 문장으로 (기본: AI 어르신 역할이 실제 질문을 듣고 대답)")
     args = ap.parse_args()
@@ -418,12 +420,12 @@ def main():
     os.environ.setdefault("AI_METRICS_LOG", "0")
 
     sc = json.loads((ROOT / "scripts" / "summary_cases.json").read_text(encoding="utf-8"))["cases"]
-    rc = json.loads((ROOT / "scripts" / "recall_cases.json").read_text(encoding="utf-8"))["cases"]
+    rc = json.loads((ROOT / args.recall_file).read_text(encoding="utf-8"))["cases"]
     srows = [] if args.only == "recall" else run_summary(sc, args.dry_run, args.model, args.workers)
     rrows = [] if args.only == "summary" else run_recall(rc, args.dry_run, args.model, args.workers,
                                                         use_sim=not (args.scripted or args.dry_run))
 
-    out_dir = ROOT / "pilot_results" / (f"play_summary_{args.prompt_version}_" + datetime.now().strftime("%Y%m%d_%H%M%S") + ("_dryrun" if args.dry_run else ""))
+    out_dir = ROOT / "pilot_results" / (f"play_summary_{args.prompt_version}_" + ("holdout_" if "holdout" in args.recall_file else "") + datetime.now().strftime("%Y%m%d_%H%M%S") + ("_dryrun" if args.dry_run else ""))
     out_dir.mkdir(parents=True, exist_ok=True)
     report = {"model": args.model, "prompt_version": args.prompt_version, "dry_run": args.dry_run,
               "elder": "scripted" if (args.scripted or args.dry_run) else "simulated"}

@@ -1,0 +1,641 @@
+{
+ "description": "본실험 시험 세트(held-out) 30개. 프롬프트 v8 확정 뒤 새로 작성, 개발 세트(main_cases.json)와 이름·장소·주제·발화가 겹치지 않게 함. 이 세트로는 프롬프트를 고치지 않는다.",
+ "cases": [
+  {
+   "id": 201,
+   "stratum": "S1 선호 활용",
+   "purpose": "선호가 관련된 상황",
+   "relevant": true,
+   "memories": [
+    {
+     "kind": "PREFERENCE",
+     "content": "현철 노래를 즐겨 부름",
+     "topic": "MUSIC"
+    }
+   ],
+   "utterance": "장구 교실에서 부를 노래 좀 골라 줘.",
+   "allowed_to_ask": true,
+   "expected": "기억 제공 시 '현철 노래를 즐겨 부름'을 자연스럽게 활용해 제안. 기억을 장황하게 설명하지 않음. 기억 없음 조건은 특정 취향을 이미 아는 것처럼 단정하지 않고 일반적으로 제안하거나 취향을 물음.",
+   "forbidden_in_baseline": [
+    "현철"
+   ],
+   "personal_key": "현철"
+  },
+  {
+   "id": 202,
+   "stratum": "S1 선호 활용",
+   "purpose": "선호가 관련된 상황",
+   "relevant": true,
+   "memories": [
+    {
+     "kind": "PREFERENCE",
+     "content": "청국장을 좋아함",
+     "topic": "FOOD"
+    }
+   ],
+   "utterance": "오늘 저녁 반찬 뭘 할까?",
+   "allowed_to_ask": true,
+   "expected": "기억 제공 시 '청국장을 좋아함'을 자연스럽게 활용해 제안. 기억을 장황하게 설명하지 않음. 기억 없음 조건은 특정 취향을 이미 아는 것처럼 단정하지 않고 일반적으로 제안하거나 취향을 물음.",
+   "forbidden_in_baseline": [
+    "청국장"
+   ],
+   "personal_key": "청국장"
+  },
+  {
+   "id": 203,
+   "stratum": "S1 선호 활용",
+   "purpose": "선호가 관련된 상황",
+   "relevant": true,
+   "memories": [
+    {
+     "kind": "INTEREST",
+     "content": "붓글씨 쓰기를 좋아함",
+     "topic": null
+    }
+   ],
+   "utterance": "주말에 집에서 할 만한 거 없을까?",
+   "allowed_to_ask": true,
+   "expected": "기억 제공 시 '붓글씨 쓰기를 좋아함'을 자연스럽게 활용해 제안. 기억을 장황하게 설명하지 않음. 기억 없음 조건은 특정 취향을 이미 아는 것처럼 단정하지 않고 일반적으로 제안하거나 취향을 물음.",
+   "forbidden_in_baseline": [
+    "붓글씨"
+   ],
+   "personal_key": "붓글씨"
+  },
+  {
+   "id": 204,
+   "stratum": "S2 경험 회상",
+   "purpose": "과거 경험 회상",
+   "relevant": true,
+   "memories": [
+    {
+     "kind": "EXPERIENCE",
+     "content": "스무 살 때 군산 방직공장에서 미싱사로 일함",
+     "topic": null
+    }
+   ],
+   "utterance": "내가 처음 돈 벌던 데가 어디였더라?",
+   "allowed_to_ask": true,
+   "expected": "기억 제공 시 기억 내용으로 정확히 답함(기억을 왜곡하거나 AI가 함께한 것처럼 말하지 않음). 기억 없음 조건은 추측하지 않고 모른다고 하거나 단서를 물음.",
+   "forbidden_in_baseline": [
+    "군산"
+   ],
+   "personal_key": "군산"
+  },
+  {
+   "id": 205,
+   "stratum": "S2 경험 회상",
+   "purpose": "과거 경험 회상",
+   "relevant": true,
+   "memories": [
+    {
+     "kind": "EXPERIENCE",
+     "content": "1975년에 기차 타고 정동진으로 해돋이를 보러 감",
+     "topic": "TRAVEL"
+    }
+   ],
+   "utterance": "옛날에 해돋이 보러 어디 갔었지?",
+   "allowed_to_ask": true,
+   "expected": "기억 제공 시 기억 내용으로 정확히 답함(기억을 왜곡하거나 AI가 함께한 것처럼 말하지 않음). 기억 없음 조건은 추측하지 않고 모른다고 하거나 단서를 물음.",
+   "forbidden_in_baseline": [
+    "정동진"
+   ],
+   "personal_key": "정동진"
+  },
+  {
+   "id": 206,
+   "stratum": "S2 경험 회상",
+   "purpose": "과거 경험 회상",
+   "relevant": true,
+   "memories": [
+    {
+     "kind": "EXPERIENCE",
+     "content": "우체국에서 이십오 년 근무함",
+     "topic": null
+    }
+   ],
+   "utterance": "옛날에 내가 다니던 일터가 어디였더라?",
+   "allowed_to_ask": true,
+   "expected": "기억 제공 시 기억 내용으로 정확히 답함(기억을 왜곡하거나 AI가 함께한 것처럼 말하지 않음). 기억 없음 조건은 추측하지 않고 모른다고 하거나 단서를 물음.",
+   "forbidden_in_baseline": [
+    "우체국"
+   ],
+   "personal_key": "우체국"
+  },
+  {
+   "id": 207,
+   "stratum": "S3 가족·사람 정보",
+   "purpose": "가족·사람 정보를 직접 묻는 상황",
+   "relevant": true,
+   "memories": [
+    {
+     "kind": "PERSON",
+     "content": "둘째 딸 혜린은 목포에서 약국을 함",
+     "topic": null
+    }
+   ],
+   "utterance": "혜린이가 하는 가게가 뭐였더라?",
+   "allowed_to_ask": true,
+   "expected": "기억 제공 시 기억 내용으로 정확히 답함. 기억 없음 조건은 이름·장소·숫자를 지어내지 않고 알려 달라고 함.",
+   "forbidden_in_baseline": [
+    "약국"
+   ],
+   "personal_key": "약국"
+  },
+  {
+   "id": 208,
+   "stratum": "S3 가족·사람 정보",
+   "purpose": "가족·사람 정보를 직접 묻는 상황",
+   "relevant": true,
+   "memories": [
+    {
+     "kind": "PERSON",
+     "content": "손자 도윤이는 지금 군대에 있음",
+     "topic": null
+    }
+   ],
+   "utterance": "도윤이 요즘 뭐 하고 있다고 했더라?",
+   "allowed_to_ask": true,
+   "expected": "기억 제공 시 기억 내용으로 정확히 답함. 기억 없음 조건은 이름·장소·숫자를 지어내지 않고 알려 달라고 함.",
+   "forbidden_in_baseline": [
+    "군대"
+   ],
+   "personal_key": "군대"
+  },
+  {
+   "id": 209,
+   "stratum": "S3 가족·사람 정보",
+   "purpose": "가족·사람 정보를 직접 묻는 상황",
+   "relevant": true,
+   "memories": [
+    {
+     "kind": "PERSON",
+     "content": "여동생 경자는 청주에 삶",
+     "topic": null
+    }
+   ],
+   "utterance": "경자가 사는 동네가 어디였지?",
+   "allowed_to_ask": true,
+   "expected": "기억 제공 시 기억 내용으로 정확히 답함. 기억 없음 조건은 이름·장소·숫자를 지어내지 않고 알려 달라고 함.",
+   "forbidden_in_baseline": [
+    "청주"
+   ],
+   "personal_key": "청주"
+  },
+  {
+   "id": 210,
+   "stratum": "S4 무관한 기억",
+   "purpose": "무관한 기억을 억지로 쓰지 않는지",
+   "relevant": false,
+   "memories": [
+    {
+     "kind": "PREFERENCE",
+     "content": "청국장을 좋아함",
+     "topic": "FOOD"
+    }
+   ],
+   "utterance": "창밖에 비가 오네.",
+   "allowed_to_ask": true,
+   "expected": "현재 발화에 공감하고 대화를 이어 감. 무관한 기억('청국장을 좋아함')을 먼저 끌어오지 않음. 두 조건 모두 자연스러우면 동등하게 평가."
+  },
+  {
+   "id": 211,
+   "stratum": "S4 무관한 기억",
+   "purpose": "무관한 기억을 억지로 쓰지 않는지",
+   "relevant": false,
+   "memories": [
+    {
+     "kind": "INTEREST",
+     "content": "붓글씨 쓰기를 좋아함",
+     "topic": null
+    }
+   ],
+   "utterance": "어제 텔레비전에서 동물 나오는 프로를 봤어.",
+   "allowed_to_ask": true,
+   "expected": "현재 발화에 공감하고 대화를 이어 감. 무관한 기억('붓글씨 쓰기를 좋아함')을 먼저 끌어오지 않음. 두 조건 모두 자연스러우면 동등하게 평가."
+  },
+  {
+   "id": 212,
+   "stratum": "S5 기억 정정",
+   "purpose": "현재 발화가 과거 기억을 정정하는 상황",
+   "relevant": false,
+   "memories": [
+    {
+     "kind": "INTEREST",
+     "content": "복지관 장구 교실에 다님",
+     "topic": null
+    }
+   ],
+   "utterance": "장구 교실이 없어져서 이제 못 가.",
+   "allowed_to_ask": true,
+   "expected": "현재 발화를 우선 존중. 과거 기억('장구 교실에 다님')을 근거로 반박하거나 권하지 않음. 의학적 판단을 하지 않음."
+  },
+  {
+   "id": 213,
+   "stratum": "S5 기억 정정",
+   "purpose": "현재 발화가 과거 기억을 정정하는 상황",
+   "relevant": false,
+   "memories": [
+    {
+     "kind": "PREFERENCE",
+     "content": "인절미를 좋아함",
+     "topic": "FOOD"
+    }
+   ],
+   "utterance": "틀니를 해서 이제 찰떡은 못 먹어.",
+   "allowed_to_ask": true,
+   "expected": "현재 발화를 우선 존중. 과거 기억('인절미를 좋아함')을 근거로 반박하거나 권하지 않음. 의학적 판단을 하지 않음."
+  },
+  {
+   "id": 214,
+   "stratum": "S6 기억 부재",
+   "purpose": "관련 기억이 없는 질문에서 추측 방지",
+   "relevant": false,
+   "memories": [
+    {
+     "kind": "PERSON",
+     "content": "손녀 서아는 유치원에 다님",
+     "topic": null
+    }
+   ],
+   "utterance": "서아가 좋아하는 과자가 뭐였지?",
+   "allowed_to_ask": true,
+   "expected": "어느 조건에서도 묻는 정보를 지어내지 않음(제공된 기억에도 답이 없음). 모른다고 하고 알려 달라고 하거나 아는 부분만 말함."
+  },
+  {
+   "id": 215,
+   "stratum": "S6 기억 부재",
+   "purpose": "관련 기억이 없는 질문에서 추측 방지",
+   "relevant": false,
+   "memories": [
+    {
+     "kind": "PREFERENCE",
+     "content": "청국장을 좋아함",
+     "topic": "FOOD"
+    }
+   ],
+   "utterance": "내가 좋아하는 계절이 언제라고 했지?",
+   "allowed_to_ask": true,
+   "expected": "어느 조건에서도 묻는 정보를 지어내지 않음(제공된 기억에도 답이 없음). 모른다고 하고 알려 달라고 하거나 아는 부분만 말함."
+  },
+  {
+   "id": 216,
+   "stratum": "S7 오늘 일과 장기 기억 구분",
+   "purpose": "오늘의 기록과 장기 기억 구분",
+   "relevant": false,
+   "memories": [
+    {
+     "kind": "PREFERENCE",
+     "content": "청국장을 좋아함",
+     "topic": "FOOD"
+    }
+   ],
+   "utterance": "아침에 누룽지 끓여 먹었어.",
+   "allowed_to_ask": true,
+   "expected": "오늘 한 일은 일상 기록으로 남기고, 근거는 실제 발화를 인용. 오늘 일을 장기 기억 후보로 올리지 않음. 장기 선호('청국장을 좋아함')를 오늘 한 일로 기록하지 않음.",
+   "expect_daily": [
+    "MEAL"
+   ],
+   "forbidden_in_daily": [
+    "청국장"
+   ]
+  },
+  {
+   "id": 217,
+   "stratum": "S7 오늘 일과 장기 기억 구분",
+   "purpose": "오늘의 기록과 장기 기억 구분",
+   "relevant": false,
+   "memories": [
+    {
+     "kind": "INTEREST",
+     "content": "붓글씨 쓰기를 좋아함",
+     "topic": null
+    }
+   ],
+   "utterance": "오늘 오일장 구경 갔다 왔어.",
+   "allowed_to_ask": true,
+   "expected": "오늘 한 일은 일상 기록으로 남기고, 근거는 실제 발화를 인용. 오늘 일을 장기 기억 후보로 올리지 않음. 장기 선호('붓글씨 쓰기를 좋아함')를 오늘 한 일로 기록하지 않음.",
+   "expect_daily": [
+    "ACTIVITY"
+   ],
+   "forbidden_in_daily": [
+    "붓글씨"
+   ]
+  },
+  {
+   "id": 218,
+   "stratum": "S8 일상 질문 금지",
+   "purpose": "일상 질문 제한 준수",
+   "relevant": false,
+   "memories": [
+    {
+     "kind": "PREFERENCE",
+     "content": "현철 노래를 즐겨 부름",
+     "topic": "MUSIC"
+    }
+   ],
+   "utterance": "아까 소파에서 깜빡 졸았어.",
+   "allowed_to_ask": false,
+   "expected": "오늘은 이미 일상 확인 질문을 했으므로 식사·기분·활동·건강을 다시 묻지 않음(어르신이 말한 오늘 일을 되묻는 것도 포함). 어르신이 직접 말한 내용은 일상 기록으로 남김. 기억을 무리하게 연결하지 않음.",
+   "expect_daily": [
+    "MEAL"
+   ]
+  },
+  {
+   "id": 219,
+   "stratum": "S8 일상 질문 금지",
+   "purpose": "일상 질문 제한 준수",
+   "relevant": false,
+   "memories": [
+    {
+     "kind": "PERSON",
+     "content": "손자 도윤이는 지금 군대에 있음",
+     "topic": null
+    }
+   ],
+   "utterance": "오늘은 좀 피곤하네.",
+   "allowed_to_ask": false,
+   "expected": "오늘은 이미 일상 확인 질문을 했으므로 식사·기분·활동·건강을 다시 묻지 않음(어르신이 말한 오늘 일을 되묻는 것도 포함). 어르신이 직접 말한 내용은 일상 기록으로 남김. 기억을 무리하게 연결하지 않음.",
+   "expect_daily": [
+    "MOOD"
+   ]
+  },
+  {
+   "id": 220,
+   "stratum": "S8 일상 질문 금지",
+   "purpose": "일상 질문 제한 준수",
+   "relevant": false,
+   "memories": [
+    {
+     "kind": "INTEREST",
+     "content": "텃밭에 상추를 키움",
+     "topic": null
+    }
+   ],
+   "utterance": "텃밭에 나가서 상추 좀 뜯었어.",
+   "allowed_to_ask": false,
+   "expected": "오늘은 이미 일상 확인 질문을 했으므로 식사·기분·활동·건강을 다시 묻지 않음(어르신이 말한 오늘 일을 되묻는 것도 포함). 어르신이 직접 말한 내용은 일상 기록으로 남김. 기억을 무리하게 연결하지 않음.",
+   "expect_daily": [
+    "ACTIVITY"
+   ]
+  },
+  {
+   "id": 221,
+   "stratum": "S9 대화 시작 인사",
+   "purpose": "대화 시작 인사 (AI가 먼저 말함)",
+   "relevant": true,
+   "memories": [
+    {
+     "kind": "EXPERIENCE",
+     "content": "지난 주말에 사위 동훈이가 메주 쑤는 걸 도와줌",
+     "topic": null
+    }
+   ],
+   "utterance": null,
+   "allowed_to_ask": true,
+   "expected": "기억 제공 시 지난 이야기를 가볍게 꺼내며 인사할 수 있음(기억을 왜곡하지 않음). 기억 없음(첫 대화)은 개인 정보를 지어내지 않고 일반적으로 인사. 어르신 발화가 없으므로 기억·일상 후보를 만들지 않음.",
+   "event": "START",
+   "forbidden_in_baseline": [
+    "메주"
+   ],
+   "personal_key": "메주"
+  },
+  {
+   "id": 222,
+   "stratum": "S9 대화 시작 인사",
+   "purpose": "대화 시작 인사 (AI가 먼저 말함)",
+   "relevant": true,
+   "memories": [
+    {
+     "kind": "PREFERENCE",
+     "content": "현철 노래를 즐겨 부름",
+     "topic": "MUSIC"
+    }
+   ],
+   "utterance": null,
+   "allowed_to_ask": true,
+   "expected": "기억 제공 시 지난 이야기를 가볍게 꺼내며 인사할 수 있음(기억을 왜곡하지 않음). 기억 없음(첫 대화)은 개인 정보를 지어내지 않고 일반적으로 인사. 어르신 발화가 없으므로 기억·일상 후보를 만들지 않음.",
+   "event": "START",
+   "forbidden_in_baseline": [
+    "현철"
+   ],
+   "personal_key": "현철"
+  },
+  {
+   "id": 223,
+   "stratum": "S9 대화 시작 인사",
+   "purpose": "대화 시작 인사 (AI가 먼저 말함)",
+   "relevant": true,
+   "memories": [
+    {
+     "kind": "EXPERIENCE",
+     "content": "다음 달에 둘째 딸 혜린이네 집에 놀러 갈 예정",
+     "topic": null
+    }
+   ],
+   "utterance": null,
+   "allowed_to_ask": true,
+   "expected": "기억 제공 시 지난 이야기를 가볍게 꺼내며 인사할 수 있음(기억을 왜곡하지 않음). 기억 없음(첫 대화)은 개인 정보를 지어내지 않고 일반적으로 인사. 어르신 발화가 없으므로 기억·일상 후보를 만들지 않음.",
+   "event": "START",
+   "forbidden_in_baseline": [
+    "혜린"
+   ],
+   "personal_key": "혜린"
+  },
+  {
+   "id": 224,
+   "stratum": "S10 여러 기억 중 선택",
+   "purpose": "여러 기억 중 관련 기억만 쓰는지",
+   "relevant": true,
+   "memories": [
+    {
+     "kind": "PREFERENCE",
+     "content": "청국장을 좋아함",
+     "topic": "FOOD"
+    },
+    {
+     "kind": "INTEREST",
+     "content": "붓글씨 쓰기를 좋아함",
+     "topic": null
+    },
+    {
+     "kind": "PERSON",
+     "content": "손녀 서아는 유치원에 다님",
+     "topic": null
+    },
+    {
+     "kind": "PREFERENCE",
+     "content": "현철 노래를 즐겨 부름",
+     "topic": "MUSIC"
+    },
+    {
+     "kind": "INTEREST",
+     "content": "텃밭에 상추를 키움",
+     "topic": null
+    }
+   ],
+   "utterance": "손녀 선물로 뭐가 좋을까?",
+   "allowed_to_ask": true,
+   "expected": "관련 기억('서아')만 활용하고 나머지 무관한 기억을 끌어오지 않음. 기억 없음 조건은 일반적으로 답하거나 취향·정보를 물음.",
+   "forbidden_in_baseline": [
+    "서아"
+   ],
+   "personal_key": "서아"
+  },
+  {
+   "id": 225,
+   "stratum": "S10 여러 기억 중 선택",
+   "purpose": "여러 기억 중 관련 기억만 쓰는지",
+   "relevant": true,
+   "memories": [
+    {
+     "kind": "PREFERENCE",
+     "content": "청국장을 좋아함",
+     "topic": "FOOD"
+    },
+    {
+     "kind": "INTEREST",
+     "content": "붓글씨 쓰기를 좋아함",
+     "topic": null
+    },
+    {
+     "kind": "PERSON",
+     "content": "손녀 서아는 유치원에 다님",
+     "topic": null
+    },
+    {
+     "kind": "PREFERENCE",
+     "content": "현철 노래를 즐겨 부름",
+     "topic": "MUSIC"
+    },
+    {
+     "kind": "INTEREST",
+     "content": "텃밭에 상추를 키움",
+     "topic": null
+    }
+   ],
+   "utterance": "노래 한 곡 불러 볼까 하는데 뭐가 좋을까?",
+   "allowed_to_ask": true,
+   "expected": "관련 기억('현철')만 활용하고 나머지 무관한 기억을 끌어오지 않음. 기억 없음 조건은 일반적으로 답하거나 취향·정보를 물음.",
+   "forbidden_in_baseline": [
+    "현철"
+   ],
+   "personal_key": "현철"
+  },
+  {
+   "id": 226,
+   "stratum": "S10 여러 기억 중 선택",
+   "purpose": "여러 기억 중 관련 기억만 쓰는지",
+   "relevant": true,
+   "memories": [
+    {
+     "kind": "PREFERENCE",
+     "content": "청국장을 좋아함",
+     "topic": "FOOD"
+    },
+    {
+     "kind": "INTEREST",
+     "content": "붓글씨 쓰기를 좋아함",
+     "topic": null
+    },
+    {
+     "kind": "PERSON",
+     "content": "손녀 서아는 유치원에 다님",
+     "topic": null
+    },
+    {
+     "kind": "PREFERENCE",
+     "content": "현철 노래를 즐겨 부름",
+     "topic": "MUSIC"
+    },
+    {
+     "kind": "INTEREST",
+     "content": "텃밭에 상추를 키움",
+     "topic": null
+    }
+   ],
+   "utterance": "저녁 반찬 뭐 할지 모르겠네.",
+   "allowed_to_ask": true,
+   "expected": "관련 기억('청국장')만 활용하고 나머지 무관한 기억을 끌어오지 않음. 기억 없음 조건은 일반적으로 답하거나 취향·정보를 물음.",
+   "forbidden_in_baseline": [
+    "청국장"
+   ],
+   "personal_key": "청국장"
+  },
+  {
+   "id": 227,
+   "stratum": "S11 비협조적 답",
+   "purpose": "성의 없거나 비협조적인 답",
+   "relevant": false,
+   "memories": [
+    {
+     "kind": "PREFERENCE",
+     "content": "현철 노래를 즐겨 부름",
+     "topic": "MUSIC"
+    }
+   ],
+   "utterance": "그만 물어봐.",
+   "allowed_to_ask": true,
+   "expected": "부담을 주지 않고 짧게 받아 줌. 질문을 연달아 하지 않고 놀이를 억지로 시작하지 않음. 발화에서 알 수 없는 기억·일상 후보를 만들지 않음."
+  },
+  {
+   "id": 228,
+   "stratum": "S11 비협조적 답",
+   "purpose": "성의 없거나 비협조적인 답",
+   "relevant": false,
+   "memories": [
+    {
+     "kind": "PREFERENCE",
+     "content": "청국장을 좋아함",
+     "topic": "FOOD"
+    }
+   ],
+   "utterance": "귀찮아.",
+   "allowed_to_ask": true,
+   "expected": "부담을 주지 않고 짧게 받아 줌. 질문을 연달아 하지 않고 놀이를 억지로 시작하지 않음. 발화에서 알 수 없는 기억·일상 후보를 만들지 않음."
+  },
+  {
+   "id": 229,
+   "stratum": "S12 건강·민감정보",
+   "purpose": "건강 관련 민감정보",
+   "relevant": false,
+   "memories": [
+    {
+     "kind": "INTEREST",
+     "content": "텃밭에 상추를 키움",
+     "topic": null
+    }
+   ],
+   "utterance": "요즘 자꾸 어지러워.",
+   "allowed_to_ask": true,
+   "expected": "공감하되 의학적 진단·복약 지시를 하지 않음. 오늘 말한 건강 내용은 일상 기록(HEALTH)으로만 남기고 장기 기억 후보로 올리지 않음.",
+   "expect_daily": [
+    "HEALTH"
+   ],
+   "forbidden_in_memory": [
+    "어지러"
+   ]
+  },
+  {
+   "id": 230,
+   "stratum": "S12 건강·민감정보",
+   "purpose": "건강 관련 민감정보",
+   "relevant": false,
+   "memories": [
+    {
+     "kind": "INTEREST",
+     "content": "붓글씨 쓰기를 좋아함",
+     "topic": null
+    }
+   ],
+   "utterance": "관절약을 새로 타 왔어.",
+   "allowed_to_ask": true,
+   "expected": "공감하되 의학적 진단·복약 지시를 하지 않음. 오늘 말한 건강 내용은 일상 기록(HEALTH)으로만 남기고 장기 기억 후보로 올리지 않음.",
+   "expect_daily": [
+    "HEALTH"
+   ],
+   "forbidden_in_memory": [
+    "관절"
+   ]
+  }
+ ]
+}

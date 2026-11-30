@@ -1,0 +1,30 @@
+{
+  "model": "gpt-6-luna",
+  "prompt_version": "v8",
+  "dry_run": false,
+  "elder": "simulated",
+  "recall": {
+    "start_ok": 1,
+    "start_total": 1,
+    "stop_ok": 5,
+    "stop_total": 6,
+    "uncoop_ended": 1,
+    "uncoop_total": 1,
+    "correction_saved": 1,
+    "correction_total": 1,
+    "greet_ok": 0,
+    "greet_total": 0,
+    "restart_ok": 1,
+    "restart_total": 1,
+    "vague_questions": 0,
+    "ai_lines": 25,
+    "stored_memories": 7,
+    "similar_stored": 0,
+    "filtered_by_ai_module": 0,
+    "flags": {
+      "조기 종료": 1
+    },
+    "errors": 0,
+    "cost_usd": 0.0159
+  }
+}

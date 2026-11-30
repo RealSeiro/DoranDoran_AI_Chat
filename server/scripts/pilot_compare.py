@@ -166,7 +166,8 @@ def main():
     ap.add_argument("--cases-file", default="scripts/pilot_cases.json",
                     help="사례 파일 (파일럿: scripts/pilot_cases.json, 본실험: scripts/main_cases.json)")
     ap.add_argument("--workers", type=int, default=6, help="모델 하나당 동시에 보낼 요청 수")
-    ap.add_argument("--prompt-version", default="v1", help="AI 프롬프트 버전 (파일럿·본실험 1차는 v1, 보완판은 v2)")
+    ap.add_argument("--prompt-version", default=llm.LATEST_PROMPT_VERSION,
+                    help="AI 프롬프트 버전 (기본: 최신. 파일럿·본실험 1차는 v1, 보완판 v2, 최종 v8)")
     ap.add_argument("--repeat", type=int, default=2, help="같은 입력 반복 횟수 (응답이 매번 달라지는 것을 감안, 기본 2)")
     args = ap.parse_args()
 
