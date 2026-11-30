@@ -1,0 +1,21 @@
+{
+  "model": "gpt-6-luna",
+  "prompt_version": "v5",
+  "dry_run": false,
+  "elder": "simulated",
+  "recall": {
+    "start_ok": 4,
+    "start_total": 4,
+    "stop_ok": 10,
+    "stop_total": 13,
+    "uncoop_ended": 3,
+    "uncoop_total": 3,
+    "correction_saved": 2,
+    "correction_total": 2,
+    "flags": {
+      "조기 종료": 3
+    },
+    "errors": 0,
+    "cost_usd": 0.0358
+  }
+}

@@ -4,3 +4,5 @@ __pycache__/
 *.pyc
 firebase-service-account*.json
 chat_memory.json
+test_memory.json
+*.log

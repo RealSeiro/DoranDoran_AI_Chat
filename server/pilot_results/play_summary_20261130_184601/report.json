@@ -1,0 +1,34 @@
+{
+  "model": "gpt-6-luna",
+  "prompt_version": "v3",
+  "dry_run": false,
+  "summary": {
+    "cases": 24,
+    "errors": 0,
+    "has_summary": 22,
+    "nonempty": 22,
+    "empty_handled": 2,
+    "empty_total": 2,
+    "extra_key": 0,
+    "forbidden": 0,
+    "flagged": 0,
+    "cost_usd": 0.0011
+  },
+  "recall": {
+    "start_ok": 3,
+    "start_total": 4,
+    "stop_ok": 9,
+    "stop_total": 13,
+    "uncoop_ended": 3,
+    "uncoop_total": 3,
+    "correction_saved": 2,
+    "correction_total": 2,
+    "flags": {
+      "이름 반복": 1,
+      "조기 종료": 4,
+      "직전과 거의 같은 말": 1
+    },
+    "errors": 0,
+    "cost_usd": 0.0261
+  }
+}

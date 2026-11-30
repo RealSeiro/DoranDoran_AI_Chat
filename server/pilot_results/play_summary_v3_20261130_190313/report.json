@@ -1,0 +1,24 @@
+{
+  "model": "gpt-6-luna",
+  "prompt_version": "v3",
+  "dry_run": false,
+  "elder": "simulated",
+  "recall": {
+    "start_ok": 3,
+    "start_total": 4,
+    "stop_ok": 8,
+    "stop_total": 13,
+    "uncoop_ended": 3,
+    "uncoop_total": 3,
+    "correction_saved": 2,
+    "correction_total": 2,
+    "flags": {
+      "조기 종료": 5,
+      "딱딱한 마무리(마무리할게요)": 5,
+      "어르신 말 따라 하며 시작": 2,
+      "딱딱한 마무리(멈출게요)": 1
+    },
+    "errors": 0,
+    "cost_usd": 0.0271
+  }
+}

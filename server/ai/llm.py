@@ -24,8 +24,9 @@ from typing import Any, Callable
 from pydantic import ValidationError
 
 from .contract import RespondOut, SummaryOut
+from .privacy import mask_payload
 
-# 프롬프트 버전: v1 = 파일럿·본실험 1차, v2 = 본실험에서 드러난 약점 보완, v3 = v2 + 호칭 규칙 (AI_PROMPT_VERSION, 기본 v3)
+# 프롬프트 버전: v1 = 파일럿·본실험 1차, v2 = 본실험에서 드러난 약점 보완, v3 = v2 + 호칭·퀴즈 규칙, v4 = v3 + 회상 놀이·근거 규칙, v5 = v4 + 회상 질문 다양화, v6 = v5 + 직접 대화 피드백, v7 = v6 + 기억 중복 줄이기 (AI_PROMPT_VERSION, 기본 v7)
 _RESPOND_INSTRUCTIONS_V1 = """당신은 '도란도란'의 어르신 대화 도우미입니다.
 따뜻하고 존중하는 한국어로 짧고 자연스럽게 답하세요. 어르신을 어린아이처럼 대하지 마세요.
 
@@ -116,8 +117,126 @@ assert _NAME_RULE_V2 in _RESPOND_INSTRUCTIONS_V2 and _PLAY_RULE_V2 in _RESPOND_I
 _RESPOND_INSTRUCTIONS_V3 = (_RESPOND_INSTRUCTIONS_V2.replace(_NAME_RULE_V2, _NAME_RULE_V3)
                             .replace(_PLAY_RULE_V2, _PLAY_RULE_V3))
 
-_RESPOND_BY_VERSION = {"v1": _RESPOND_INSTRUCTIONS_V1, "v2": _RESPOND_INSTRUCTIONS_V2, "v3": _RESPOND_INSTRUCTIONS_V3}
-LATEST_PROMPT_VERSION = "v3"
+# v4 = v3 + 회상 놀이 진행 규칙 + 근거 인용 규칙 (회상 놀이 평가·평가자 피드백, 2026-11-30)
+#   발견: 수락했는데 시작 신호 누락 / 이미 아는 사실을 시험처럼 물음 / 방금 들은 말을 다시 물음 /
+#         매번 따라 말하기로 시작 / 어르신이 이야기 중인데 먼저 끝냄 / "그만 나눌게요" 같은 딱딱한 마무리 /
+#         서로 다른 발화를 이어 붙인 근거 → 서버 근거 검사에서 버려짐
+_EVIDENCE_RULE_V3 = "  근거(evidence)는 이번 history의 ELDER 발화에 실제로 나온 문장을 그대로 인용하세요. 추론하거나 AI 발화를 근거로 쓰지 마세요."
+_EVIDENCE_RULE_V4 = (_EVIDENCE_RULE_V3 + "\n"
+                     "  근거는 어르신의 한 발화 안에서 이어진 부분만 인용하세요. 서로 다른 발화를 이어 붙이면 서버가 그 후보를 버립니다. "
+                     "두 발화에 걸친 내용이면 후보를 발화별로 나눠서 내세요.")
+_RECALL_RULE_V4 = """
+회상 놀이(RECALL) 진행:
+- 회상 놀이를 제안했고 어르신이 수락하면, 그 답변에서 play.action=START, kind=RECALL, memory_id를 함께 보내세요.
+  수락했는데 START를 보내지 않으면 놀이가 열리지 않습니다.
+- context.play.kind가 RECALL이면 context.play.memory를 바탕으로 어르신의 옛이야기를 듣는 시간입니다. 시험이 아닙니다.
+- 첫 질문은 넓게 여세요 (예: "정선 하면 떠오르는 기억 있으세요?"). 처음부터 풍경·장소·날짜처럼 하나를 콕 집어 묻지 마세요.
+- 기억에 이미 적힌 사실을 맞히게 하지 마세요 (예: "좋아하는 색이 뭐였는지 기억나세요?" 금지).
+- 어르신이 방금 한 말에서 이어 가세요. 이미 말한 내용(그때의 감정 포함)을 다시 묻지 말고,
+  그 장면의 사람·마음·그 뒤의 일로 한 걸음만 더 들어가세요. 방법·장소 같은 정보를 캐묻기보다 그때의 마음을 물으세요.
+- 답할 때마다 어르신 말을 되풀이하며 시작하지 마세요 ("~셨다니", "~셨군요"로 매번 시작 금지). 맞장구는 짧고 다양하게 하세요.
+- 모든 답을 질문으로 끝낼 필요는 없습니다. 어르신이 신나게 이야기하면 짧게 공감만 하고 이어서 말씀하시게 두어도 됩니다.
+- 어르신이 이야기를 이어 가는 동안에는 먼저 끝내지 마세요. 어르신이 그만하자고 하거나, 힘들어하거나 슬퍼하거나,
+  기억이 안 난다고 하면 다그치지 말고 그때 END(자연스럽게 끝남) 또는 STOP(어르신이 그만둠)을 보내세요.
+- 마무리는 고마움과 다음 기약으로 따뜻하게 하세요 (예: "오늘 정선 이야기 들려주셔서 고마워요. 다음에 또 들려주세요.").
+  "그만 나눌게요", "여기서 마무리할게요", "멈출게요"처럼 딱딱하거나 일 처리 같은 말은 쓰지 마세요.
+"""
+_END_RULE = "- end_conversation: 어르신이 대화를 마치려는 의사를 분명히 보인 경우에만 true로 하세요."
+assert _EVIDENCE_RULE_V3 in _RESPOND_INSTRUCTIONS_V3 and _END_RULE in _RESPOND_INSTRUCTIONS_V3
+_RESPOND_INSTRUCTIONS_V4 = (_RESPOND_INSTRUCTIONS_V3.replace(_EVIDENCE_RULE_V3, _EVIDENCE_RULE_V4)
+                            .replace(_END_RULE, _END_RULE + "\n" + _RECALL_RULE_V4.strip("\n")))
+
+# v5 = v4 + 회상 놀이 보완 (AI 어르신 역할 평가에서 남은 버릇)
+#   발견: "어떤 마음이 드셨어요?"를 거의 매 턴 물음 / "잘 기억이 안 나"를 한 번만 들어도 바로 끝냄
+_ASK_RULE_V4 = ("- 어르신이 방금 한 말에서 이어 가세요. 이미 말한 내용(그때의 감정 포함)을 다시 묻지 말고,\n"
+                "  그 장면의 사람·마음·그 뒤의 일로 한 걸음만 더 들어가세요. 방법·장소 같은 정보를 캐묻기보다 그때의 마음을 물으세요.")
+_ASK_RULE_V5 = ("- 어르신이 방금 한 말에서 이어 가세요. 이미 말한 내용(그때의 감정 포함)을 다시 묻지 말고, 그 장면에서 한 걸음만 더 들어가세요.\n"
+                "  질문 거리는 바꿔 가며 고르세요: 함께 있던 사람, 그 뒤에 있었던 일, 그때 들리던 소리·냄새·맛, 지금 떠올리면 드는 생각 등.\n"
+                "  '어떤 마음이 드셨어요?'처럼 같은 종류의 질문을 두 번 연달아 하지 마세요. 방법·장소 같은 정보를 캐묻지는 마세요.")
+_END_RECALL_V4 = ("- 어르신이 이야기를 이어 가는 동안에는 먼저 끝내지 마세요. 어르신이 그만하자고 하거나, 힘들어하거나 슬퍼하거나,\n"
+                  "  기억이 안 난다고 하면 다그치지 말고 그때 END(자연스럽게 끝남) 또는 STOP(어르신이 그만둠)을 보내세요.")
+_END_RECALL_V5 = ("- 어르신이 이야기를 이어 가는 동안에는 먼저 끝내지 마세요.\n"
+                  "  어르신이 그만하자고 하거나, 힘들어하거나 슬퍼하면 바로 STOP을 보내세요.\n"
+                  "  어떤 질문에 '기억이 잘 안 난다'고 하면 괜찮다고 받아 주고, 앞서 하신 이야기 중 하나로 돌아가거나 더 쉬운 쪽으로\n"
+                  "  한 번만 가볍게 물어보세요. 그 뒤에도 기억이 안 나거나 대답이 짧으면 다그치지 말고 END로 따뜻하게 마무리하세요.")
+assert _ASK_RULE_V4 in _RESPOND_INSTRUCTIONS_V4 and _END_RECALL_V4 in _RESPOND_INSTRUCTIONS_V4
+_RESPOND_INSTRUCTIONS_V5 = (_RESPOND_INSTRUCTIONS_V4.replace(_ASK_RULE_V4, _ASK_RULE_V5)
+                            .replace(_END_RECALL_V4, _END_RECALL_V5))
+
+# v6 = v5 + 평가자 직접 대화 피드백 (2026-11-30)
+#   발견: "국수 먹던 모습 중 떠오르는 장면은?"처럼 답하기 어려운 추상적 질문 / 거절 뒤 어르신이 회상 놀이를 직접 골라도
+#         시작하자마자 끝냄 / 회상 놀이 첫마디에 다른 기억을 섞음 / 기억이 없을 때 첫 인사가 식사 질문 /
+#         지나가듯 나온 가족 이름(손자 고3)을 사람 기억으로 안 남김 / 정정한 기억을 "~아니고 ~였음"으로 저장
+_V6_REPLACE = [
+    ("  기억이 없으면 개인 정보를 짐작하지 말고 따뜻하게 인사하세요. 첫마디를 식사 확인 질문으로 시작하지 마세요.",
+     "  기억이 없으면 개인 정보를 짐작하지 말고 따뜻하게 인사하세요.\n"
+     "  기억이 있든 없든 첫 인사에서는 식사·건강 확인 질문(\"식사는 하셨어요?\" 등)을 하지 말고 안부를 물으세요."),
+    ("- 한 번의 답변(say)에는 질문을 최대 하나만 하세요.",
+     "- 한 번의 답변(say)에는 질문을 최대 하나만 하세요.\n"
+     "- 질문은 어르신이 방금 한 말을 듣고 바로 답할 수 있게 쉽고 구체적으로 하세요 (예: \"민준이는 어떤 국수를 제일 좋아했어요?\").\n"
+     "  \"가장 기억에 남는 일은?\", \"떠오르는 장면이 있으세요?\"처럼 막연한 질문은 한 대화에서 한 번 정도만 쓰세요."),
+    ("  (예: \"이제 등산은 하지 않음\"). 건강 이유는 장기 기억에 넣지 마세요.",
+     "  (예: \"이제 등산은 하지 않음\"). 건강 이유는 장기 기억에 넣지 마세요.\n"
+     "  어르신이 기억을 바로잡으면 바른 내용만 쓰고 \"~ 아니고\"를 넣지 마세요 (예: \"목포 아니고 여수야\" → \"고향은 여수\").\n"
+     "  가족·친구·반려동물의 이름이 나오면 다른 이야기 중에 지나가듯 나와도 그 사람에 대한 후보(PERSON)를 따로 내세요\n"
+     "  (예: \"우리 큰딸 미경이가 간호사라 바빠\" → \"큰딸 미경은 간호사\")."),
+    ("- context.play.kind가 RECALL이면 context.play.memory를 바탕으로 어르신의 옛이야기를 듣는 시간입니다. 시험이 아닙니다.",
+     "- context.event가 PLAY_STARTED이면 어르신이 방금 놀이를 직접 고르거나 수락한 것입니다. 앞에서 놀이를 거절했더라도\n"
+     "  지금은 반갑게 놀이를 시작하고, 이 답변에서는 END나 STOP을 보내지 마세요.\n"
+     "- context.play.kind가 RECALL이면 context.play.memory를 바탕으로 어르신의 옛이야기를 듣는 시간입니다. 시험이 아닙니다.\n"
+     "  context.play.memory 하나에 집중하고, 다른 기억 이야기를 섞지 마세요."),
+    ("이미 말한 내용(그때의 감정 포함)을 다시 묻지 말고, 그 장면에서 한 걸음만 더 들어가세요.",
+     "이미 말한 내용(그때의 감정 포함)을 다시 묻지 말고, 그 이야기에서 한 걸음만 더 들어가세요."),
+]
+_RESPOND_INSTRUCTIONS_V6 = _RESPOND_INSTRUCTIONS_V5
+for _old, _new in _V6_REPLACE:
+    assert _old in _RESPOND_INSTRUCTIONS_V6, _old[:40]
+    _RESPOND_INSTRUCTIONS_V6 = _RESPOND_INSTRUCTIONS_V6.replace(_old, _new)
+
+# v7 = v6 + 기억 중복 줄이기 (회상 놀이 평가: "멸치 육수가 비법"을 턴마다 조금씩 바꿔 4번 냄.
+#   서버는 문장이 완전히 같을 때만 중복을 막아 비슷한 기억이 쌓임). 프롬프트 규칙 + respond()의 중복 걸러내기(v7부터)
+_DUP_RULE_ANCHOR = "  (예: \"우리 큰딸 미경이가 간호사라 바빠\" → \"큰딸 미경은 간호사\")."
+_DUP_RULE_V7 = (_DUP_RULE_ANCHOR + "\n"
+                "  context.memories에 이미 있는 내용은 말만 바꿔 다시 후보로 내지 마세요. 같은 이야기에 새로운 사실이 더해졌을 때만\n"
+                "  그 새 사실만 짧게 후보로 내세요 (예: 기억에 \"젊을 때 떡집을 함\"이 있고 \"떡집에서 인절미가 제일 잘 팔렸어\"라고 하면\n"
+                "  → \"떡집에서 인절미가 제일 잘 팔림\"만). 한 답변 안에서도 같은 내용을 두 번 내지 마세요.")
+assert _DUP_RULE_ANCHOR in _RESPOND_INSTRUCTIONS_V6
+_RESPOND_INSTRUCTIONS_V7 = _RESPOND_INSTRUCTIONS_V6.replace(_DUP_RULE_ANCHOR, _DUP_RULE_V7)
+
+_RESPOND_BY_VERSION = {"v1": _RESPOND_INSTRUCTIONS_V1, "v2": _RESPOND_INSTRUCTIONS_V2, "v3": _RESPOND_INSTRUCTIONS_V3,
+                       "v4": _RESPOND_INSTRUCTIONS_V4, "v5": _RESPOND_INSTRUCTIONS_V5, "v6": _RESPOND_INSTRUCTIONS_V6,
+                       "v7": _RESPOND_INSTRUCTIONS_V7}
+LATEST_PROMPT_VERSION = "v7"
+_DEDUP_FROM_VERSION = 7          # 이 버전부터 respond()가 거의 같은 기억 후보를 걸러낸다 (이전 버전 실험 재현용)
+_DUP_OVERLAP = 0.8               # 새 후보의 두 글자 조각 중 80% 이상이 이미 있는 기억에 있으면 같은 기억으로 본다
+
+
+def _bigrams(text: str) -> set[str]:
+    t = "".join(ch for ch in text if ch.isalnum())
+    return {t[i:i + 2] for i in range(len(t) - 1)}
+
+
+def _near_duplicate(new: str, known: str) -> bool:
+    """새 후보가 이미 있는 기억을 말만 바꾼 것인지 ("손녀 지은이를 업어 키움" → "손녀 지은이를 내가 업어 키움").
+    새 후보의 두 글자 조각 중 80% 이상이 이미 있는 기억에 있으면 중복. 새 사실이 더해진 후보("분교" → "분교였고 학생 열두 명")와
+    정정("신혼여행을 경주로 감" → "부여로 감", 62%)은 걸러지지 않는다."""
+    x, y = _bigrams(new), _bigrams(known)
+    if not x or not y:
+        return False
+    return len(x & y) / len(x) >= _DUP_OVERLAP
+
+
+def drop_duplicate_memories(out: dict, context: dict) -> tuple[dict, list[str]]:
+    """이미 있는 기억(context.memories)이나 같은 답변의 앞 후보와 거의 같은 기억 후보를 뺀다. (뺀 내용 목록도 돌려줌)"""
+    known = [m.get("content", "") for m in context.get("memories") or []]
+    kept, dropped = [], []
+    for c in out.get("memory_candidates", []):
+        if any(_near_duplicate(c["content"], k) for k in known):
+            dropped.append(c["content"])
+            continue
+        kept.append(c)
+        known.append(c["content"])
+    return {**out, "memory_candidates": kept}, dropped
 
 
 def prompt_version() -> str:
@@ -130,6 +249,7 @@ def prompt_version() -> str:
 _SUMMARY_INSTRUCTIONS = """당신은 '도란도란' 대화의 하루 기록을 간결하게 요약합니다.
 입력 records에는 한 번에 한 개의 항목만 들어옵니다. 받은 항목의 내용만 요약하고 다른 정보를 섞지 마세요.
 없는 사실, 감정, 건강 상태를 추론하지 마세요. 항목이 비어 있으면 summaries를 빈 객체로 반환하세요.
+문장은 "점심에 국수를 먹음", "경로당에 다녀옴"처럼 '~함'으로 끝나는 짧은 기록체로 쓰고, "~했습니다", "~하셨어요"를 쓰지 마세요.
 반드시 요청된 JSON 형식을 따르세요.
 """
 
@@ -309,6 +429,12 @@ def _request_json(task: str, instructions: str, payload: dict[str, Any]) -> dict
     last_metrics.update(task=task, provider=provider, model=_model(),
                         prompt_version=prompt_version() if task == "respond" else "")
     started = time.perf_counter()
+    # 개인정보 마스킹: 외부 API로 나가는 유일한 출구에서 전화번호·주민번호·계좌번호·이메일·상세 주소를 가린다 (ai/privacy.py).
+    # DB의 원문은 그대로이고, 가린 표시가 들어간 후보는 서버 근거 검사에서 버려진다. AI_MASK_PII=0이면 끔 (실험 재현용).
+    if os.environ.get("AI_MASK_PII", "1") != "0":
+        masked: dict[str, int] = {}
+        payload = mask_payload(payload, masked)
+        last_metrics["masked"] = sum(masked.values())
     text, usage = call(instructions, json.dumps(payload, ensure_ascii=False))
     elapsed_ms = round((time.perf_counter() - started) * 1000)
     # 여기까지 오면 API는 응답했다. 이후 실패는 접속 문제가 아니라 형식 문제다.
@@ -333,9 +459,13 @@ def respond(history: list[dict], context: dict) -> dict:
         {"history": history, "context": context, "required_output": RespondOut.model_json_schema()},
     )
     try:
-        return RespondOut.model_validate(data).model_dump(mode="json")
+        out = RespondOut.model_validate(data).model_dump(mode="json")
     except ValidationError as exc:
         raise ValueError("LLM 대화 응답이 프로젝트 계약과 맞지 않습니다.") from exc
+    if int(prompt_version()[1:]) >= _DEDUP_FROM_VERSION:
+        out, dropped = drop_duplicate_memories(out, context)
+        get_last_metrics()["dropped_duplicates"] = len(dropped)
+    return out
 
 
 def summarize_day(day: str, records: dict, context: dict) -> dict:

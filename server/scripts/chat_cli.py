@@ -7,7 +7,7 @@
 
 실행 (server 폴더, PowerShell):
   $env:PYTHONIOENCODING="utf-8"; .venv\\Scripts\\python.exe scripts\\chat_cli.py
-옵션: --name 이영자(어르신 이름) / --model gpt-6-luna / --prompt-version v3 / --fake(API 없이 시험) / --reset(기억 지우기)
+옵션: --name 이영자(어르신 이름) / --model gpt-6-luna / --prompt-version v7 / --fake(API 없이 시험) / --reset(기억 지우기)
 
 대화 중 명령: /기억 /오늘 /요약 /퀴즈 음악|음식|여행 /회상 /그만 /새대화 /끝
   - AI가 대화 중에 놀이를 제안하기도 한다. "좋아"라고 하면 시작된다.
@@ -207,7 +207,7 @@ def main():
     ap.add_argument("--name", default="이영자")
     ap.add_argument("--model", default="gpt-6-luna")
     ap.add_argument("--provider", default="openai")
-    ap.add_argument("--prompt-version", default="v3")
+    ap.add_argument("--prompt-version", default=llm.LATEST_PROMPT_VERSION)
     ap.add_argument("--fake", action="store_true", help="API 없이 규칙 기반 가짜 AI로 시험")
     ap.add_argument("--reset", action="store_true", help="저장된 기억·기록을 지우고 시작")
     ap.add_argument("--store", help="기억 파일 경로 (기본 chat_memory.json, 시험용으로 다른 파일을 쓸 때)")
