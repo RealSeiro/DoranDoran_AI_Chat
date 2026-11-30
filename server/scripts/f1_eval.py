@@ -202,7 +202,7 @@ def main():
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
             results = [r for rs in pool.map(run_case, cases) for r in rs]
         saved_cost = None
-        out_dir = ROOT / "pilot_results" / ("f1_" + ("holdout_" if "holdout" in args.cases_file else "") + datetime.now().strftime("%Y%m%d_%H%M%S") + ("_dryrun" if args.dry_run else ""))
+        out_dir = ROOT / "pilot_results" / ("f1_" + ("holdout_" if "holdout" in args.cases_file else "carecall_" if "carecall" in args.cases_file else "") + datetime.now().strftime("%Y%m%d_%H%M%S") + ("_dryrun" if args.dry_run else ""))
     out_dir.mkdir(parents=True, exist_ok=True)
     by_case = defaultdict(list)
     errors, total_cost = [], 0.0
