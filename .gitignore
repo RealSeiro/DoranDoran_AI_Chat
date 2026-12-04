@@ -18,6 +18,7 @@ local.properties
 .idea/
 captures/
 *.apk
+!/DoranDoran.apk
 *.aab
 *.keystore
 *.jks
