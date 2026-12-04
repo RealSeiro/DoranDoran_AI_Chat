@@ -18,7 +18,8 @@
 
 ## 서버 실행
 
-`server/README.md`를 참고하세요. (`cd server` 후 실행)
+- **시험·시연용으로 내 컴퓨터에서 바로 열기 (팀원 누구나):** Docker Desktop을 켜고 `server/start-server.bat` 더블클릭 → 나오는 `https://…trycloudflare.com` 주소를 앱에 넣기. 끄기는 `server/stop-server.bat`. 자세한 내용은 [`server/DEPLOY.md`](server/DEPLOY.md).
+- 서버 개발(코드 수정·`/docs`): `server/README.md`의 "처음 실행" (`cd server` 후 실행)
 
 ## 함께 작업하는 방법
 

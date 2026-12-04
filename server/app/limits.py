@@ -75,8 +75,21 @@ def record(key: str) -> None:
         _hits[key].append(time.monotonic())
 
 
+# Cloudflare 터널 뒤에서는 모든 요청이 터널 프로그램(같은 컴퓨터)에서 온 것처럼 보인다.
+# 그러면 "같은 IP에서 시간당 10개" 같은 제한이 팀 전체 합계가 되어 버리므로, Cloudflare가 붙여 주는
+# 진짜 접속자 IP(CF-Connecting-IP)를 쓴다. 단 터널을 쓸 때만 켠다(TRUST_CF_HEADER=1):
+# 터널 없이 바깥에 열린 서버에서 이 값을 믿으면 누구나 머리글을 지어내 IP를 바꿔 제한을 피할 수 있다.
+TRUST_CF_HEADER = os.environ.get("TRUST_CF_HEADER", "0") == "1"
+
+
 def client_ip(request: Request) -> str:
-    """요청한 기기의 IP. 배포 시 HTTPS 문지기(Caddy) 뒤에 있으므로 uvicorn을 --proxy-headers로 켜야 진짜 IP가 들어온다."""
+    """요청한 기기의 IP.
+    - 터널(TRUST_CF_HEADER=1): Cloudflare가 알려 준 CF-Connecting-IP
+    - 클라우드(Caddy 뒤): uvicorn --proxy-headers가 채워 준 값"""
+    if TRUST_CF_HEADER:
+        cf = request.headers.get("cf-connecting-ip", "").strip()
+        if cf:
+            return cf[:64]
     return request.client.host if request.client else "unknown"
 
 

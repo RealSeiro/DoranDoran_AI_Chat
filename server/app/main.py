@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 
 from . import scheduler
 from .config import JWT_SECRET, SCHEDULER_ENABLED
+from .limits import client_ip
 from .routers import accounts, guardian, memory_play, talk
 
 # 배포(클라우드)에서는 APP_ENV=production. 이때 API 설명서(/docs)를 바깥에 보여 주지 않는다.
@@ -75,8 +76,7 @@ async def guard(request: Request, call_next):
         h["Strict-Transport-Security"] = "max-age=31536000"   # 앞으로 이 주소는 HTTPS로만
 
     # 3) 접속 기록 (경로의 숫자는 대화 번호 등이라 그대로 둬도 내용은 없음)
-    ip = request.client.host if request.client else "-"
-    access_log.info("%s %s %s %s %d %dms", ip, _user_of(request), request.method, request.url.path,
+    access_log.info("%s %s %s %s %d %dms", client_ip(request), _user_of(request), request.method, request.url.path,
                     response.status_code, round((time.perf_counter() - started) * 1000))
     return response
 
@@ -90,7 +90,7 @@ def conflict(request: Request, exc: IntegrityError):
 @app.exception_handler(Exception)
 def unexpected(request: Request, exc: Exception):
     """예상 못 한 오류: 앱에는 내부 사정(코드 위치·SQL·키 이름 등)을 보여 주지 않는다. 자세한 내용은 서버 로그에만."""
-    logging.getLogger("app").exception("처리 중 오류: %s %s", request.method, request.url.path)
+    logging.getLogger("app").error("처리 중 오류: %s %s", request.method, request.url.path, exc_info=exc)
     return JSONResponse(status_code=500, content={"detail": "잠시 문제가 생겼어요. 다시 시도해 주세요"})
 
 

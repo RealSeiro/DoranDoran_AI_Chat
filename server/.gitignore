@@ -6,3 +6,4 @@ firebase-service-account*.json
 chat_memory.json
 test_memory.json
 *.log
+SERVER_URL.txt

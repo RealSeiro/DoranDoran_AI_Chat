@@ -84,5 +84,17 @@ def _boom():
 r = c.get("/__boom")
 check(r.status_code == 500 and "secret" not in r.text and "OPENAI" not in r.text, "500 오류 응답에 내부 내용이 안 나감")
 
+# 8) 터널 뒤 진짜 IP: 설정이 꺼져 있으면 CF-Connecting-IP를 믿지 않음 (위조 방지)
+limits.reset()
+codes = [c.post("/auth/elder", json={"name": "위조"}, headers={"CF-Connecting-IP": f"9.9.9.{i}"}).status_code
+         for i in range(4)]
+check(codes[3] == 429, f"TRUST_CF_HEADER가 꺼져 있으면 머리글로 IP를 바꿔도 제한을 못 피함 ({codes})")
+limits.TRUST_CF_HEADER = True     # 터널 모드
+limits.reset()
+a = [c.post("/auth/elder", json={"name": "갑"}, headers={"CF-Connecting-IP": "1.1.1.1"}).status_code for _ in range(4)]
+b = c.post("/auth/elder", json={"name": "을"}, headers={"CF-Connecting-IP": "2.2.2.2"}).status_code
+check(a[3] == 429 and b == 200, f"터널 모드에선 접속자별로 따로 셈: 1.1.1.1 {a}, 다른 사람 {b}")
+limits.TRUST_CF_HEADER = False
+
 limits.reset()
 print(f"\n보안 검사 모두 통과 ({n}개)")
