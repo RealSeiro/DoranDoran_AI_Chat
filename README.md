@@ -1,6 +1,6 @@
-# PACCA AI Service
+# DoranDoran_AI_Chat
 
-**Personalized AI Conversation and Cognitive Activity Service for Older Adults**
+**DoranDoran_AI_Chat**
 고령자를 위한 개인화 AI 대화·인지 놀이 서비스 (AI P-실무프로젝트)
 
 어르신이 AI 친구와 음성으로 대화하면, AI가 대화에서 관심사와 경험을 기억하고 그 기억으로 회상 놀이와 관심사 퀴즈를 이어 갑니다. 어르신이 동의한 범위에서만 보호자에게 일상 요약과 놀이 참여 현황을 보여 줍니다.
