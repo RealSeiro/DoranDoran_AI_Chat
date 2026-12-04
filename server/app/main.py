@@ -86,6 +86,9 @@ async def guard(request: Request, call_next):
 @app.exception_handler(IntegrityError)
 def conflict(request: Request, exc: IntegrityError):
     """DB 규칙(중복 금지 등)에 걸린 요청은 서버 오류(500)가 아니라 '충돌(409)'로 답한다. 앱은 잠시 뒤 다시 시도하면 됨"""
+    # 어느 규칙에 걸렸는지는 서버 로그에만 (앱에는 짧은 안내만)
+    logging.getLogger("app").warning("DB 규칙 충돌: %s %s — %s", request.method, request.url.path,
+                                     str(exc.orig).splitlines()[0] if exc.orig else exc)
     return JSONResponse(status_code=409, content={"detail": "같은 요청이 동시에 처리되는 중이에요. 잠시 뒤 다시 시도해 주세요"})
 
 

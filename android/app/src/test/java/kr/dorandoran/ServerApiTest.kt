@@ -13,7 +13,9 @@ class ServerApiTest {
         // 바깥 서버에 암호화 안 된 http는 안 됨 (대화 내용·토큰이 그대로 노출됨)
         assertNull(normalizeServerUrl("http://abc.trycloudflare.com"))
         assertNull(normalizeServerUrl("http://192.168.0.10:8000"))
-        assertNull(normalizeServerUrl("abc.trycloudflare.com"))
+        // 카톡으로 받은 주소처럼 https:// 없이 넣어도 https로 받음
+        assertEquals("https://abc.trycloudflare.com", normalizeServerUrl("abc.trycloudflare.com"))
+        assertNull(normalizeServerUrl("ftp://abc.trycloudflare.com"))
         assertNull(normalizeServerUrl(""))
     }
 

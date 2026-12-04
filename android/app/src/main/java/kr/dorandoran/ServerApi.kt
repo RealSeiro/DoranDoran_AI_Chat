@@ -40,6 +40,8 @@ data class DayReport(val day: LocalDate, val items: List<DayItem>, val play: Lis
 // ── 실패 종류 (화면에서 안내 문구를 고르는 데 씀) ──
 class SessionExpired : Exception()
 class AccessDenied : Exception()
+/** 서버에서 이미 끝난(30분 정리 등) 또는 없는 대화. 앱은 새 대화를 열고 다시 보낸다. */
+class ConversationGone : Exception()
 /** 서버가 사람에게 보여 줄 문장(detail)과 함께 거절한 경우: 입력 오류, 횟수 제한(429), 충돌(409) 등 */
 class ServerMessage(val status: Int, override val message: String) : Exception(message)
 
@@ -48,8 +50,9 @@ class ServerMessage(val status: Int, override val message: String) : Exception(m
  * 맞지 않으면 null.
  */
 fun normalizeServerUrl(input: String): String? {
-    val raw = input.trim().trimEnd('/')
+    var raw = input.trim().trimEnd('/')
     if (raw.isEmpty()) return null
+    if ("://" !in raw) raw = "https://$raw"          // 카톡으로 받은 "xxxx.trycloudflare.com"도 받기
     val uri = try { URI(raw) } catch (_: Exception) { return null }
     val host = uri.host ?: return null
     val local = host == "10.0.2.2" || host == "localhost" || host == "127.0.0.1"
@@ -194,6 +197,7 @@ class ServerApi(baseUrl: String, private var token: String? = null) {
                 // 토큰을 보냈는데 401 = 로그인 만료. 토큰 없이 401(로그인 실패 등)은 서버 문장을 그대로 보여 준다
                 status == 401 && token != null -> throw SessionExpired()
                 status == 403 -> throw AccessDenied()
+                status == 410 -> throw ConversationGone()
                 else -> throw ServerMessage(status, detailOf(text) ?: "처리하지 못했어요. 잠시 후 다시 시도해 주세요.")
             }
         } finally {

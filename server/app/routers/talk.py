@@ -24,7 +24,8 @@ def _mine(db, cid: int, elder_id: int, active: bool = True) -> dict:
     if not c:
         raise HTTPException(404, "대화를 찾을 수 없습니다")
     if active and c["status"] != "ACTIVE":
-        raise HTTPException(409, "이미 끝난 대화예요. 새 대화를 시작해 주세요")
+        # 410(사라짐): 30분 정리 등으로 이미 끝난 대화. 앱은 이걸 보고 새 대화를 열어 같은 말을 다시 보낸다
+        raise HTTPException(410, "이미 끝난 대화예요. 새 대화를 시작해 주세요")
     return c
 
 
