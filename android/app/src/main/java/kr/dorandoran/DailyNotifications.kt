@@ -11,6 +11,10 @@ import android.content.pm.PackageManager
 import android.os.Build
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 private const val CHANNEL = "daily-conversation"
 internal const val OPEN_TALK = "kr.dorandoran.OPEN_TALK"
@@ -55,10 +59,21 @@ private object DailyNotifications {
 }
 
 class DailyMessageService : FirebaseMessagingService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** 폰의 푸시 주소(토큰)가 바뀌면 서버에 다시 등록한다. 안 하면 하루 1번 알림이 조용히 끊긴다. */
+    override fun onNewToken(token: String) {
+        val store = PreferencesSessionStore(getSharedPreferences("dorandoran-session", Context.MODE_PRIVATE))
+        val url = store.serverUrl ?: return
+        val session = store.session ?: return
+        scope.launch { runCatching { ServerApi(url, session.token).registerDevice(token) } }
+    }
+
     override fun onMessageReceived(message: RemoteMessage) {
-        // Provisional data-only payload. Confirm the field with the sending service before integration.
-        if (message.data["type"] != "daily_conversation") return
-        val id = message.messageId ?: return
+        // 서버(app/scheduler.py)가 보내는 하루 1번 대화 알림: data.type = DAILY_INVITE,
+        // data.notification_id = "invite-2026-12-04" 꼴. 같은 날 알림이 두 번 와도 하나만 보이게 이 값으로 거른다.
+        if (message.data["type"] != "DAILY_INVITE") return
+        val id = message.data["notification_id"] ?: message.messageId ?: return
         DailyNotifications.show(this, id)
     }
 }
