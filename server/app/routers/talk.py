@@ -56,7 +56,7 @@ def end(cid: int, e=Depends(elder_user), db=Depends(get_db)):
 
 class PlayIn(BaseModel):
     kind: Literal["RECALL", "QUIZ"]
-    quiz_category: Literal["MUSIC", "FOOD", "TRAVEL"] | None = None
+    quiz_category: str | None = Field(None, max_length=20)   # 분야 목록은 GET /quiz/categories (서버가 확인함)
     memory_id: int | None = None
 
 

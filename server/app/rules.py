@@ -21,24 +21,31 @@ def _strip_endings(s: str) -> str:
 
 _NEGATION_AFTER = ("아니", "아냐", "말고")
 _DONT_KNOW = ("몰라", "모르", "모름")
+_EITHER_OR = ("아니면", "아님", "혹은", "또는", "거나")
 
 
-def judge_quiz(user_answer: str, answer: str, accepted: list[str], others: list[str] = ()) -> bool:
+LONG_ANSWER = 5     # 이 길이(공백 뺀 글자) 이상인 정답은 정답 쪽 말끝도 떼고 비교 (속담처럼 문장인 답)
+
+
+def judge_quiz(user_answer: str, answer: str, accepted: list[str], others: list[str] = (),
+               context: str = "") -> bool:
     """퀴즈 정답 판정 (GAME-09): 문제은행의 정답·인정 표현과 비교.
-    ① 다듬은 답이 정답과 같으면 정답
+    ① 다듬은 답이 정답과 같으면 정답. 문장인 답은 말끝이 달라도 정답 ("오는 말이 고와요" ↔ "오는 말이 고와")
     ② 답 안에 정답이 들어 있으면 정답 ("아마 이미자일걸") — 단, 아래 경우는 오답:
        - 정답 바로 뒤에 부정 ("이미자 아니고 조용필")
        - "몰라"가 들어 있음 ("송대관 이미자 조용필 다 몰라")
-       - 같은 분야 다른 문제의 정답도 함께 말함 (여러 개 찍기) — others"""
+       - 같은 분야 다른 문제의 정답도 함께 말함 (여러 개 찍기) — others.
+         단, 문제·힌트에 이미 나온 말은 찍기로 보지 않음 — context
+         (힌트 "제주도에 있어요"를 듣고 "제주도 한라산"이라 하면 정답)"""
     said = normalize(user_answer)
     if not said:
         return False
     candidates = [normalize(a) for a in [answer, *accepted] if a]
     core = _strip_endings(said)
-    if any(core == c or said == c for c in candidates):
+    # 짧은 답("동지", "하지")은 정답 쪽을 자르지 않는다: 자르면 "동"·"하"만 말해도 맞게 될 수 있음
+    cores = [_strip_endings(c) if len(c) >= LONG_ANSWER else c for c in candidates]
+    if any(core == c or said == c for c in candidates) or any(core == c for c in cores):
         return True
-    if any(w in said for w in _DONT_KNOW):
-        return False
     hit = None
     for c in candidates:
         if len(c) >= 2 and c in said:
@@ -46,11 +53,16 @@ def judge_quiz(user_answer: str, answer: str, accepted: list[str], others: list[
             break
     if not hit:
         return False
+    # "몰라"는 정답 밖에서만 찾는다: "아모르 파티"의 '모르'를 "모르겠어"로 오해하지 않게
+    if any(w in said.replace(hit, " ") for w in _DONT_KNOW):
+        return False
     after = said[said.find(hit) + len(hit):]
     if after.lstrip("이가은는도").startswith(_NEGATION_AFTER):
         return False
+    # 문제·힌트에 나온 말은 찍기가 아니다. 단 "A 아니면 B"처럼 둘 중 고르는 말이 있으면 찍기로 본다
+    told = normalize(context) if not any(w in said for w in _EITHER_OR) else ""
     for o in (normalize(x) for x in others):
-        if len(o) >= 2 and o in said and o not in hit and hit not in o:
+        if len(o) >= 2 and o in said and o not in hit and hit not in o and o not in told:
             return False
     return True
 

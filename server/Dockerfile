@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # 서버에 필요한 것만 넣는다 (평가 스크립트·결과, .env는 넣지 않음 → .dockerignore)
 COPY app ./app
 COPY ai ./ai
+COPY migrations ./migrations
 
 # root가 아닌 일반 사용자로 실행: 서버가 뚫려도 컨테이너 안에서 할 수 있는 일을 줄인다
 RUN useradd --create-home --uid 10001 appuser
