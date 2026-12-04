@@ -172,6 +172,8 @@ private class KoreanVoice(private val context: Context, private val onResult: (S
         private set
     private var recognizer: SpeechRecognizer? = null
     private var ready = false
+    private var initialized = false
+    private var pendingText: String? = null     // 읽기 기능이 준비되기 전에 온 답변 (대화 화면을 열자마자 오는 첫 인사)
     private var closed = false
     private var activeUtterance = 0
     private val main = Handler(Looper.getMainLooper())
@@ -181,6 +183,8 @@ private class KoreanVoice(private val context: Context, private val onResult: (S
         main.post {
             if (!closed) {
                 ready = result == TextToSpeech.SUCCESS && tts.setLanguage(Locale.KOREAN) >= TextToSpeech.LANG_AVAILABLE
+                initialized = true
+                pendingText?.let { pendingText = null; speak(it) }
             }
         }
     }
@@ -252,6 +256,10 @@ private class KoreanVoice(private val context: Context, private val onResult: (S
 
     fun speak(text: String) {
         stop()
+        if (!initialized) {
+            pendingText = text
+            return
+        }
         if (!ready) {
             message = "한국어 읽기 기능을 사용할 수 없어요. 화면에서 답변을 확인해 주세요."
             return
@@ -265,6 +273,7 @@ private class KoreanVoice(private val context: Context, private val onResult: (S
         recognizer = null
         session?.cancel()
         session?.destroy()
+        pendingText = null
         activeUtterance++
         tts.stop()
         listening = false
