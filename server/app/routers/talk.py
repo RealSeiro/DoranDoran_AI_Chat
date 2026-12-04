@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import elder_user
 from ..db import get_db, one, rows
+from ..limits import ai_quota
 from ..schemas import ConversationOut, SayOut, StartOut, TurnOut, TurnRow
 from ..service import (active_play, add_turn, call_ai, end_conversation, finish_play, handle_turn, play_view,
                        lock_elder, start_conversation, start_play)
@@ -30,6 +31,7 @@ def _mine(db, cid: int, elder_id: int, active: bool = True) -> dict:
 @router.post("/conversations", response_model=StartOut)
 def start(e=Depends(elder_user), db=Depends(get_db)):
     """대화 시작 (앱을 열거나 알림을 눌렀을 때). AI가 먼저 인사한다."""
+    ai_quota(e["id"])
     return start_conversation(db, e["id"])
 
 
@@ -40,6 +42,7 @@ class TurnIn(BaseModel):
 @router.post("/conversations/{cid}/turns", response_model=TurnOut)
 def turn(cid: int, body: TurnIn, e=Depends(elder_user), db=Depends(get_db)):
     """어르신 말 한 마디 → AI 답 한 마디 (+ 놀이 상태)"""
+    ai_quota(e["id"])
     _mine(db, cid, e["id"])
     return handle_turn(db, e["id"], cid, body.text)
 
@@ -60,6 +63,7 @@ class PlayIn(BaseModel):
 @router.post("/conversations/{cid}/play", response_model=SayOut)
 def choose_play(cid: int, body: PlayIn, e=Depends(elder_user), db=Depends(get_db)):
     """놀이 선택 화면에서 직접 고른 경우 (GAME-01). AI가 놀이를 열어 준다."""
+    ai_quota(e["id"])
     _mine(db, cid, e["id"])
     try:
         start_play(db, e["id"], cid, body.kind, body.quiz_category, body.memory_id)

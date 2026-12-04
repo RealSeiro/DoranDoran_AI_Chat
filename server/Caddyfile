@@ -1,0 +1,11 @@
+# HTTPS 문지기. 도메인만 적으면 Caddy가 무료 인증서(Let's Encrypt)를 알아서 받고 갱신한다.
+# {$DOMAIN}은 .env의 DOMAIN 값 (예: dorandoran.duckdns.org)
+{$DOMAIN} {
+	# 요청 하나 최대 크기 (서버에도 같은 제한이 있음)
+	request_body {
+		max_size 64KB
+	}
+	reverse_proxy api:8000
+	# 서버 프로그램 이름·버전을 응답에 드러내지 않음
+	header -Server
+}
