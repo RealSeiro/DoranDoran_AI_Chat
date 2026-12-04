@@ -6,12 +6,13 @@ import time
 from collections import defaultdict, deque
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..auth import check_password, current_user, elder_user, guardian_user, hash_password, make_token
 from ..config import INVITE_CODE_MINUTES, KST
 from ..db import get_db, one, rows, run
+from .. import limits
 from ..schemas import Category, ConsentOut, InviteOut, LinkOut, Ok, TokenOut
 
 router = APIRouter(tags=["계정·연결·동의"])
@@ -22,25 +23,30 @@ class ElderIn(BaseModel):
 
 
 @router.post("/auth/elder", response_model=TokenOut)
-def elder_start(body: ElderIn, db=Depends(get_db)):
-    """어르신 앱 첫 실행: 이름만 받고 계정 생성. 토큰(1년)을 폰에 저장해 두고 계속 쓴다."""
+def elder_start(body: ElderIn, request: Request, db=Depends(get_db)):
+    """어르신 앱 첫 실행: 이름만 받고 계정 생성. 토큰(1년)을 폰에 저장해 두고 계속 쓴다.
+    누구나 부를 수 있는 주소라, 같은 IP에서 계정을 마구 만들어 AI 요금을 쓰지 못하게 시간당 횟수를 제한한다."""
+    limits.hit(f"signup:elder:{limits.client_ip(request)}", limits.ELDER_SIGNUP_PER_HOUR, limits.HOUR,
+               "잠시 뒤에 다시 시도해 주세요")
     u = one(db, "INSERT INTO users (role, name) VALUES ('ELDER', :n) RETURNING id", n=body.name)
     return {"user_id": u["id"], "role": "ELDER", "token": make_token(u["id"], "ELDER", days=365)}
 
 
 class SignupIn(BaseModel):
-    name: str
-    email: str
-    password: str = Field(min_length=6)
+    name: str = Field(min_length=1, max_length=30)
+    email: str = Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(min_length=6, max_length=128)   # 너무 긴 비밀번호로 해시 계산을 오래 시키는 공격 방지
 
 
 class LoginIn(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=128)
 
 
 @router.post("/auth/signup", response_model=TokenOut)
-def guardian_signup(body: SignupIn, db=Depends(get_db)):
+def guardian_signup(body: SignupIn, request: Request, db=Depends(get_db)):
+    limits.hit(f"signup:guardian:{limits.client_ip(request)}", limits.GUARDIAN_SIGNUP_PER_HOUR, limits.HOUR,
+               "잠시 뒤에 다시 시도해 주세요")
     if one(db, "SELECT 1 AS x FROM users WHERE email = :e", e=body.email):
         raise HTTPException(409, "이미 가입된 이메일입니다")
     u = one(db, """INSERT INTO users (role, name, email, password_hash) VALUES ('GUARDIAN', :n, :e, :p)
@@ -49,9 +55,15 @@ def guardian_signup(body: SignupIn, db=Depends(get_db)):
 
 
 @router.post("/auth/login", response_model=TokenOut)
-def guardian_login(body: LoginIn, db=Depends(get_db)):
+def guardian_login(body: LoginIn, request: Request, db=Depends(get_db)):
+    # 비밀번호 맞히기 방지: 10분 동안 같은 IP에서, 또 같은 이메일로 틀릴 수 있는 횟수를 각각 제한
+    keys = (f"login:ip:{limits.client_ip(request)}", f"login:email:{body.email.lower()}")
+    for k in keys:
+        limits.check(k, limits.LOGIN_FAILS, 600, "로그인을 여러 번 틀렸어요. 10분 뒤에 다시 시도해 주세요")
     u = one(db, "SELECT id, password_hash FROM users WHERE email = :e AND role = 'GUARDIAN'", e=body.email)
     if not u or not check_password(body.password, u["password_hash"]):
+        for k in keys:
+            limits.record(k)
         raise HTTPException(401, "이메일 또는 비밀번호가 맞지 않습니다")
     return {"user_id": u["id"], "role": "GUARDIAN", "token": make_token(u["id"], "GUARDIAN", days=30)}
 

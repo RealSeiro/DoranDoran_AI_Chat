@@ -19,6 +19,8 @@ uvicorn app.main:app --reload        # http://localhost:8000/docs
 
 - 한 바퀴 시연 겸 검증: `python scripts/demo.py` → 마지막에 "모든 확인 통과 (43개)"
 - AI 모듈 약속 검사 (DB 불필요): `python scripts/check_ai.py`
+- 보안 조치 검사 (DB 필요, API 비용 없음): `python scripts/security_check.py` → "보안 검사 모두 통과"
+- **클라우드 배포(HTTPS)와 보안 조치 목록: [`DEPLOY.md`](DEPLOY.md)** — API 키는 서버에만 두고 앱에는 넣지 않음
 - 테이블 구조를 바꿨으면 `docker compose down -v` 후 다시 `up -d` (데이터도 지워짐)
 
 ## 기능명세서 ↔ 코드
@@ -74,6 +76,7 @@ Baseline(기억 없이) 비교 실험은 `.env`에서 `MEMORIES_IN_CONTEXT=0`으
 | `app/rules.py` | 서버 규칙: 퀴즈 정답 판정, 근거 확인 |
 | `app/scheduler.py` | 하루 1번 알림, 멈춘 대화 정리, 원문 보관기간 정리 |
 | `app/auth.py` | 토큰, 관문 1·2 |
+| `app/limits.py` | 요청 횟수 제한 (AI 요금 폭주·계정 대량 생성·비밀번호 맞히기 방지) |
 | `app/schemas.py` | API 응답 모양 (앱 담당이 보는 곳) |
 | `app/routers/` | 계정·연결·동의 / 대화·놀이 / 기억·놀이 기록 / 보호자 화면 |
 | `ai/` | 약속(`contract.py`)과 가짜 AI(`fake.py`, 규칙 기반) |
