@@ -116,6 +116,24 @@ class AppViewModel(
     fun guardianSignup(name: String, email: String, password: String) =
         request { signedIn(api().guardianSignup(name.trim(), email.trim(), password)) }
 
+    /**
+     * 로그인한 채로 서버 주소만 바꾸기 (무료 터널은 서버를 켤 때마다 주소가 바뀜).
+     * 같은 서버면 로그인이 그대로 이어지고, 다른 서버라 토큰이 안 맞으면 다시 로그인 화면으로 간다.
+     */
+    fun changeServerUrl(input: String): Boolean {
+        val url = normalizeServerUrl(input) ?: return false
+        store.serverUrl = url
+        mutable.update {
+            it.copy(serverUrl = url, conversationId = null, messages = emptyList(), play = null, conversationEnded = false,
+                memoriesLoaded = false, categoriesLoaded = false, sharingLoaded = false, eldersLoaded = false, report = null)
+        }
+        request {
+            api().links()                                  // 로그인이 이 서버에서도 통하는지 확인 (안 통하면 SessionExpired)
+            mutable.update { it.copy(notice = "서버 주소를 바꿨어요.") }
+        }
+        return true
+    }
+
     /** 이 기기에서 나가기. 어르신 계정은 이름만으로 만들어져 다시 들어올 방법이 없으므로 화면에서 한 번 더 확인한다. */
     fun signOut() {
         store.session = null
@@ -142,6 +160,21 @@ class AppViewModel(
         return id
     }
 
+    /**
+     * 진행 중인 대화에서 일하기. 서버가 그 대화를 이미 끝냈으면(30분 동안 말이 없어 정리됨, 서버가 바뀜)
+     * 새 대화를 열고 한 번만 다시 한다. 어르신은 오류를 보지 않고 그냥 이어서 이야기하게 된다.
+     */
+    private suspend fun <T> inConversation(work: suspend (Long) -> T): T {
+        val id = ensureConversation()
+        return try {
+            work(id)
+        } catch (e: Exception) {
+            if (e !is ConversationGone && !(e is ServerMessage && e.status == 404)) throw e
+            mutable.update { it.copy(conversationEnded = true, play = null) }
+            work(ensureConversation())
+        }
+    }
+
     /** 대화 화면을 열 때: 진행 중인 대화가 없으면 새로 시작 (AI가 먼저 인사) */
     fun openTalk() {
         val s = mutable.value
@@ -152,8 +185,7 @@ class AppViewModel(
         val said = text.trim()
         if (said.isEmpty()) return
         request {
-            val id = ensureConversation()
-            val out = api().say(id, said)
+            val out = inConversation { id -> api().say(id, said) }
             addMessage(true, said)
             addMessage(false, out.say)
             mutable.update { it.copy(play = out.play, conversationEnded = out.ended) }
@@ -165,22 +197,22 @@ class AppViewModel(
         val id = mutable.value.conversationId ?: return
         if (mutable.value.conversationEnded) return
         request {
-            api().endConversation(id)
+            try {
+                api().endConversation(id)
+            } catch (_: ConversationGone) { /* 서버가 이미 끝냈음: 그대로 끝난 것으로 표시 */ }
             mutable.update { it.copy(conversationEnded = true, play = null) }
         }
     }
 
     fun startQuiz(category: String) = request {
-        val id = ensureConversation()
-        val out = api().startPlay(id, "QUIZ", category)
+        val out = inConversation { id -> api().startPlay(id, "QUIZ", category) }
         addMessage(false, out.say)
         mutable.update { it.copy(play = out.play) }
     }
 
     /** 회상 놀이: 서버가 저장된 기억 중 하나로 시작 (기억이 없으면 서버가 안내 문장으로 거절) */
     fun startRecall() = request {
-        val id = ensureConversation()
-        val out = api().startPlay(id, "RECALL")
+        val out = inConversation { id -> api().startPlay(id, "RECALL") }
         addMessage(false, out.say)
         mutable.update { it.copy(play = out.play) }
     }
@@ -188,8 +220,11 @@ class AppViewModel(
     fun stopPlay() {
         val id = mutable.value.conversationId ?: return
         request {
-            val out = api().stopPlay(id)
-            addMessage(false, out.say)
+            try {
+                addMessage(false, api().stopPlay(id).say)
+            } catch (_: ConversationGone) {
+                mutable.update { it.copy(conversationEnded = true) }
+            }
             mutable.update { it.copy(play = null) }
         }
     }

@@ -2,9 +2,14 @@
 
 package kr.dorandoran
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -22,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -190,9 +196,9 @@ private fun RoleScreen(state: ScreenState, model: AppViewModel, go: (String) -> 
         Heading("도란도란 시작하기")
         Text("서버 주소")
         OutlinedTextField(url, { url = it; urlError = false }, singleLine = true, isError = urlError,
-            label = { Text("https://…") }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("예: xxxx.trycloudflare.com") }, modifier = Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-        if (urlError) Text("https:// 로 시작하는 주소를 넣어 주세요. (서버를 켠 사람이 알려 준 주소)",
+        if (urlError) Text("주소를 확인해 주세요. 서버를 켠 사람이 알려 준 주소예요. (예: xxxx.trycloudflare.com)",
             color = MaterialTheme.colorScheme.error)
         OutlinedButton(onClick = { urlError = !model.setServerUrl(url) }, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(if (ready && url.trim().trimEnd('/') == state.serverUrl) "주소 저장됨" else "주소 저장")
@@ -250,6 +256,7 @@ private fun GuardianLoginScreen(state: ScreenState, model: AppViewModel, done: (
 // ─────────────────────────── 어르신 ───────────────────────────
 @Composable
 private fun HomeScreen(state: ScreenState, go: (String) -> Unit) {
+    AskNotificationPermissionOnce()
     Screen {
         Heading("안녕하세요${state.session?.name?.let { ", $it 님" } ?: ""}!")
         Text("오늘은 어떤 이야기를 나눌까요?")
@@ -284,7 +291,7 @@ private fun HomeScreen(state: ScreenState, go: (String) -> Unit) {
 
 @Composable
 private fun QuizScreen(state: ScreenState, model: AppViewModel, toTalk: () -> Unit) {
-    LaunchedEffect(Unit) { if (!state.categoriesLoaded) model.loadCategories() }
+    LoadWhenIdle(state) { if (!state.categoriesLoaded) model.loadCategories() }
     Screen {
         Heading("놀이")
         Text("하고 싶은 놀이를 골라 주세요. 언제든 그만할 수 있어요.")
@@ -304,7 +311,7 @@ private fun QuizScreen(state: ScreenState, model: AppViewModel, toTalk: () -> Un
 @Composable
 private fun MemoriesScreen(state: ScreenState, model: AppViewModel) {
     var confirming by remember { mutableStateOf<Memory?>(null) }
-    LaunchedEffect(Unit) { model.loadMemories() }
+    LoadWhenIdle(state) { model.loadMemories() }
     Screen {
         Heading("나의 기억")
         Text("도란도란이 기억하고 있는 이야기예요. 언제든 지울 수 있어요. 보호자에게는 보이지 않아요.")
@@ -338,7 +345,7 @@ private fun MemoriesScreen(state: ScreenState, model: AppViewModel) {
 
 @Composable
 private fun SharingScreen(state: ScreenState, model: AppViewModel) {
-    LaunchedEffect(Unit) { model.loadSharing() }
+    LoadWhenIdle(state) { model.loadSharing() }
     var leaving by remember { mutableStateOf(false) }
     Screen {
         Heading("보호자 연결 · 공유")
@@ -362,6 +369,7 @@ private fun SharingScreen(state: ScreenState, model: AppViewModel) {
             }
         }
 
+        if (state.error != null && !state.sharingLoaded) Action("다시 불러오기", !state.pending) { model.loadSharing() }
         val byLink = state.consents.groupBy { it.linkId }
         if (state.sharingLoaded && byLink.isEmpty()) Text("아직 연결된 보호자가 없어요.")
         byLink.forEach { (linkId, items) ->
@@ -385,6 +393,7 @@ private fun SharingScreen(state: ScreenState, model: AppViewModel) {
         }
 
         HorizontalDivider()
+        ServerAddressSetting(state, model)
         TextButton(onClick = { leaving = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("이 기기에서 나가기") }
     }
     if (leaving) {
@@ -402,7 +411,7 @@ private fun SharingScreen(state: ScreenState, model: AppViewModel) {
 @Composable
 private fun GuardianScreen(state: ScreenState, model: AppViewModel, open: () -> Unit) {
     var code by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(Unit) { model.loadElders() }
+    LoadWhenIdle(state) { model.loadElders() }
     Screen {
         Heading("보호자 모드")
         state.session?.let { Text("${it.name} 님으로 로그인했어요.") }
@@ -414,6 +423,7 @@ private fun GuardianScreen(state: ScreenState, model: AppViewModel, open: () -> 
             Action("${link.elderName} 님의 하루 보기", !state.pending) { model.selectElder(link); open() }
         }
         if (state.eldersLoaded && state.elders.isEmpty()) Text("아직 연결된 어르신이 없어요.")
+        if (state.error != null && !state.eldersLoaded) Action("다시 불러오기", !state.pending) { model.loadElders() }
 
         HorizontalDivider()
         Text("어르신 연결하기", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -424,6 +434,7 @@ private fun GuardianScreen(state: ScreenState, model: AppViewModel, open: () -> 
         Action("연결하기", code.length == 6 && !state.pending) { model.join(code); code = "" }
 
         HorizontalDivider()
+        ServerAddressSetting(state, model)
         OutlinedButton(onClick = { model.signOut() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("로그아웃") }
     }
 }
@@ -434,7 +445,7 @@ private fun GuardianActivity(state: ScreenState, model: AppViewModel) {
     var selected by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     val today = LocalDate.now()
     val date = LocalDate.parse(selected).coerceAtMost(today)
-    LaunchedEffect(elder?.elderId, date) { model.loadDay(date) }
+    LoadWhenIdle(state, elder?.elderId to date) { model.loadDay(date) }
     val formatter = remember { DateTimeFormatter.ofPattern("yyyy년 M월 d일", Locale.KOREAN) }
     Screen {
         Heading("${elder?.elderName ?: "어르신"} 님의 하루")
@@ -451,6 +462,7 @@ private fun GuardianActivity(state: ScreenState, model: AppViewModel) {
             }
         }
         Status(state)
+        if (state.error != null && state.report?.day != date) Action("다시 불러오기", !state.pending) { model.loadDay(date) }
         val report = state.report?.takeIf { it.day == date }
         if (report != null) {
             OutlinedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
@@ -507,6 +519,59 @@ private fun ActivityTile(modifier: Modifier, icon: Int, label: String, value: St
 }
 
 // ─────────────────────────── 공통 ───────────────────────────
+/**
+ * 화면을 열 때 한 번 불러오기. 다른 요청(예: AI 답 기다리는 중)이 진행 중이면 그게 끝난 뒤에 불러온다.
+ * (요청은 한 번에 하나만 처리하므로, 바로 부르면 조용히 무시되어 빈 화면이 남을 수 있음)
+ */
+@Composable
+private fun LoadWhenIdle(state: ScreenState, key: Any? = Unit, load: () -> Unit) {
+    var done by remember(key) { mutableStateOf(false) }
+    LaunchedEffect(key, state.pending) {
+        if (!done && !state.pending) {
+            done = true
+            load()
+        }
+    }
+}
+
+/** 서버 주소 바꾸기 (서버를 다시 켜서 주소가 바뀌었을 때). 로그인은 그대로 유지된다. */
+@Composable
+private fun ServerAddressSetting(state: ScreenState, model: AppViewModel) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var url by rememberSaveable { mutableStateOf(state.serverUrl) }
+    var invalid by remember { mutableStateOf(false) }
+    if (!open) {
+        TextButton(onClick = { open = true; url = state.serverUrl }, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("서버 주소 바꾸기")
+        }
+        return
+    }
+    Text("서버를 다시 켜서 주소가 바뀌었으면 새 주소를 넣어 주세요. 로그인은 그대로예요.")
+    OutlinedTextField(url, { url = it; invalid = false }, singleLine = true, isError = invalid,
+        label = { Text("서버 주소") }, modifier = Modifier.fillMaxWidth(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+    if (invalid) Text("주소를 확인해 주세요. 예: xxxx.trycloudflare.com", color = MaterialTheme.colorScheme.error)
+    Action("새 주소 저장", url.isNotBlank() && !state.pending) {
+        if (model.changeServerUrl(url)) open = false else invalid = true
+    }
+    state.notice?.let { Text(it, color = Green) }
+}
+
+/** 안드로이드 13부터는 알림을 보여 주려면 앱이 직접 허락을 받아야 한다. 처음 한 번만 묻는다. */
+@Composable
+private fun AskNotificationPermissionOnce() {
+    if (Build.VERSION.SDK_INT < 33) return
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences("dorandoran-ui", Context.MODE_PRIVATE)
+        val granted = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!granted && !prefs.getBoolean("asked-notifications", false)) {
+            prefs.edit().putBoolean("asked-notifications", true).apply()
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+}
 private fun NavHostController.open(route: String) {
     if (route == "home" && popBackStack("home", false)) return
     navigate(route) { launchSingleTop = true }
