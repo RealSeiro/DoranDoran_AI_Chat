@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 
-from . import scheduler
+from . import migrate, scheduler
 from .config import JWT_SECRET, SCHEDULER_ENABLED
 from .limits import client_ip
 from .routers import accounts, guardian, memory_play, talk
@@ -30,6 +30,8 @@ if not access_log.handlers:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if os.environ.get("MIGRATE_ON_START", "1") == "1":
+        migrate.apply_all()            # 이미 있는 DB에 새 문제·분야 등을 반영 (app/migrate.py)
     sched = scheduler.start() if SCHEDULER_ENABLED else None
     yield
     if sched:

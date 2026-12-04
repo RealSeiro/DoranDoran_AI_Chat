@@ -2,37 +2,36 @@
 
 package kr.dorandoran
 
-import android.os.Bundle
+import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.ui.semantics.contentDescription
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlinx.coroutines.delay
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,6 +40,11 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private val Green = Color(0xff0f6243)
 private val Background = Color(0xfffbfefc)
@@ -48,11 +52,15 @@ private val Mint = Color(0xffe7f5ed)
 private val Paper = Color(0xffffffff)
 private val Ink = Color(0xff172b23)
 
+/** 서버의 공유 항목 이름 (보호자 화면에서 "공유 안 됨" 항목을 보여 줄 때) */
+private val CATEGORY_LABELS = mapOf("MEAL" to "식사", "MOOD" to "기분", "ACTIVITY" to "활동",
+    "HEALTH" to "건강 관련 언급", "PLAY" to "놀이 참여")
+
 class MainActivity : ComponentActivity() {
     private var openTalk by mutableIntStateOf(0)
     private val modelFactory = viewModelFactory {
         initializer {
-            AppViewModel(MockRepository(memoryPreferences = getSharedPreferences("demo-memories", MODE_PRIVATE)))
+            AppViewModel(PreferencesSessionStore(getSharedPreferences("dorandoran-session", Context.MODE_PRIVATE)))
         }
     }
 
@@ -75,19 +83,35 @@ class MainActivity : ComponentActivity() {
                     bodyMedium = androidx.compose.ui.text.TextStyle(fontSize = 18.sp, lineHeight = 26.sp)
                 )
             ) {
-                Dorandoran(openTalk = openTalk, model = viewModel(factory = modelFactory))
+                val model: AppViewModel = viewModel(factory = modelFactory)
+                val appState by model.state.collectAsStateWithLifecycle()
+                val userId = appState.session?.userId
+                // 로그인되면 푸시 받을 기기를 서버에 등록 (Firebase 설정 파일이 있을 때만)
+                LaunchedEffect(userId) {
+                    if (userId != null && FirebaseApp.getApps(this@MainActivity).isNotEmpty()) {
+                        FirebaseMessaging.getInstance().token.addOnSuccessListener { model.registerDevice(it) }
+                    }
+                }
+                Dorandoran(openTalk = openTalk, model = model)
             }
         }
     }
 }
 
 @Composable
-fun Dorandoran(openTalk: Int = 0, model: AppViewModel = viewModel()) {
+fun Dorandoran(openTalk: Int, model: AppViewModel) {
     val state by model.state.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val current by nav.currentBackStackEntryAsState()
-    val route = current?.destination?.route ?: "login"
-    val seniorMode = route in setOf("home", "talk", "quiz", "memories")
+    val start = remember {
+        when (model.state.value.session?.role) {
+            Role.ELDER -> "home"
+            Role.GUARDIAN -> "guardian"
+            null -> "login"
+        }
+    }
+    val route = current?.destination?.route ?: start
+    val seniorMode = route in setOf("home", "talk", "quiz", "memories", "sharing")
     var handledTalk by remember { mutableIntStateOf(0) }
     val go: (String) -> Unit = {
         if (route != it) {
@@ -95,9 +119,11 @@ fun Dorandoran(openTalk: Int = 0, model: AppViewModel = viewModel()) {
             nav.open(it)
         }
     }
-    BackHandler(route == "home" || route == "guardian") {
-        model.clearDemoLogin()
-        nav.popBackStack("login", inclusive = false)
+    // 로그인이 풀리면(만료·나가기) 첫 화면으로
+    LaunchedEffect(state.session == null, route) {
+        if (state.session == null && route !in setOf("login", "senior-login", "guardian-login")) {
+            nav.navigate("login") { popUpTo(0) }
+        }
     }
     LaunchedEffect(openTalk, seniorMode) {
         if (seniorMode && openTalk > handledTalk) {
@@ -105,6 +131,7 @@ fun Dorandoran(openTalk: Int = 0, model: AppViewModel = viewModel()) {
             go("talk")
         }
     }
+    BackHandler(route == "home" || route == "guardian") { /* 첫 화면에서 뒤로 가기로 로그아웃되지 않게 */ }
     Scaffold(containerColor = Background, topBar = {
         TopAppBar(
             title = {
@@ -114,10 +141,9 @@ fun Dorandoran(openTalk: Int = 0, model: AppViewModel = viewModel()) {
                 }
             },
             navigationIcon = {
-                if (route != "login" && route != "guardian" && route != "guardian-activity") TextButton(onClick = {
-                    if (route == "home") { model.clearDemoLogin(); nav.popBackStack("login", inclusive = false) }
-                    else nav.popBackStack()
-                }) { Text(if (route == "home") "역할 선택" else "‹ 뒤로") }
+                if (route !in setOf("login", "home", "guardian")) TextButton(onClick = { nav.popBackStack() }) {
+                    Text("‹ 뒤로")
+                }
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Mint)
         )
@@ -139,171 +165,332 @@ fun Dorandoran(openTalk: Int = 0, model: AppViewModel = viewModel()) {
             }
         }
     }) { padding ->
-        NavHost(nav, startDestination = "login", modifier = Modifier.padding(padding).imePadding()) {
-            composable("login") {
-                Screen {
-                    Heading("도란도란 시작하기")
-                    Text("어떤 모드로 시작할까요?")
-                    Action("어르신으로 시작") { go("senior-login") }
-                    Action("보호자로 시작") { go("guardian-login") }
-                    Text("전화번호로 시작해요. 시연 모드입니다.")
-                }
-            }
-            composable("senior-login") {
-                PhoneScreen("어르신 로그인", "본인 전화번호", "시연 로그인") { model.demoLogin(it, guardian = false); go("home") }
-            }
-            composable("guardian-login") {
-                PhoneScreen("보호자 로그인", "보호자 본인 전화번호", "시연 로그인") { model.demoLogin(it, guardian = true); go("guardian") }
-            }
-            composable("home") {
-                Screen {
-                    Heading("안녕하세요!")
-                    Text("오늘은 어떤 이야기를 나눌까요?")
-                    Spacer(Modifier.height(4.dp))
-                    Button(
-                        onClick = { go("talk") },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 142.dp),
-                        shape = RoundedCornerShape(24.dp),
-                        contentPadding = PaddingValues(18.dp)
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(painterResource(R.drawable.ic_talk), contentDescription = null, modifier = Modifier.size(48.dp))
-                            Text("AI와 대화하기", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = { go("quiz") },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.5.dp, Green),
-                        contentPadding = PaddingValues(14.dp)
-                    ) {
-                        Icon(painterResource(R.drawable.ic_quiz), contentDescription = null, modifier = Modifier.size(28.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Text("관심사 퀴즈 풀기", fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
+        NavHost(nav, startDestination = start, modifier = Modifier.padding(padding).imePadding()) {
+            composable("login") { RoleScreen(state, model, go) }
+            composable("senior-login") { SeniorLoginScreen(state, model) { nav.navigate("home") { popUpTo(0) } } }
+            composable("guardian-login") { GuardianLoginScreen(state, model) { nav.navigate("guardian") { popUpTo(0) } } }
+            composable("home") { HomeScreen(state, go) }
             composable("talk") { TalkScreen(state, model) }
             composable("memories") { MemoriesScreen(state, model) }
-            composable("quiz") { QuizScreen(state, model) }
-            composable("guardian") {
-                PhoneScreen("보호자 모드", "어르신 전화번호", "시연 연결", state.demoLinkMessage,
-                    onExit = { model.clearDemoLogin(); nav.popBackStack("login", inclusive = false) },
-                    onSubmit = { if (model.linkDemoSenior(it)) go("guardian-activity") })
+            composable("quiz") { QuizScreen(state, model) { go("talk") } }
+            composable("sharing") { SharingScreen(state, model) }
+            composable("guardian") { GuardianScreen(state, model) { go("guardian-activity") } }
+            composable("guardian-activity") { GuardianActivity(state, model) }
+        }
+    }
+}
+
+// ─────────────────────────── 처음 화면 ───────────────────────────
+@Composable
+private fun RoleScreen(state: ScreenState, model: AppViewModel, go: (String) -> Unit) {
+    var url by rememberSaveable { mutableStateOf(state.serverUrl) }
+    var urlError by remember { mutableStateOf(false) }
+    val ready = state.serverUrl.isNotEmpty()
+    Screen {
+        Heading("도란도란 시작하기")
+        Text("서버 주소")
+        OutlinedTextField(url, { url = it; urlError = false }, singleLine = true, isError = urlError,
+            label = { Text("https://…") }, modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+        if (urlError) Text("https:// 로 시작하는 주소를 넣어 주세요. (서버를 켠 사람이 알려 준 주소)",
+            color = MaterialTheme.colorScheme.error)
+        OutlinedButton(onClick = { urlError = !model.setServerUrl(url) }, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(if (ready && url.trim().trimEnd('/') == state.serverUrl) "주소 저장됨" else "주소 저장")
+        }
+        HorizontalDivider()
+        Text("어떤 모드로 시작할까요?")
+        Action("어르신으로 시작", ready) { go("senior-login") }
+        Action("보호자로 시작", ready) { go("guardian-login") }
+        if (!ready) Text("먼저 서버 주소를 저장해 주세요.")
+        Status(state)
+    }
+}
+
+@Composable
+private fun SeniorLoginScreen(state: ScreenState, model: AppViewModel, done: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(state.session) { if (state.session?.role == Role.ELDER) done() }
+    Screen {
+        Heading("어르신으로 시작")
+        Text("이름만 알려 주세요. AI가 이름으로 불러 드려요.")
+        OutlinedTextField(name, { name = it.take(30) }, singleLine = true, label = { Text("이름") },
+            modifier = Modifier.fillMaxWidth())
+        Action("시작하기", name.isNotBlank() && !state.pending) { model.startAsElder(name) }
+        Status(state, "준비하고 있어요.")
+    }
+}
+
+@Composable
+private fun GuardianLoginScreen(state: ScreenState, model: AppViewModel, done: () -> Unit) {
+    var signup by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    LaunchedEffect(state.session) { if (state.session?.role == Role.GUARDIAN) done() }
+    Screen {
+        Heading(if (signup) "보호자 가입" else "보호자 로그인")
+        if (signup) OutlinedTextField(name, { name = it.take(30) }, singleLine = true, label = { Text("이름") },
+            modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(email, { email = it.take(254) }, singleLine = true, label = { Text("이메일") },
+            modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+        OutlinedTextField(password, { password = it.take(128) }, singleLine = true, label = { Text("비밀번호 (6자 이상)") },
+            modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+        val ok = email.isNotBlank() && password.length >= 6 && (!signup || name.isNotBlank()) && !state.pending
+        Action(if (signup) "가입하기" else "로그인", ok) {
+            if (signup) model.guardianSignup(name, email, password) else model.guardianLogin(email, password)
+        }
+        TextButton(onClick = { signup = !signup; model.clearError() }, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(if (signup) "이미 계정이 있어요 → 로그인" else "처음이에요 → 가입하기")
+        }
+        Status(state)
+    }
+}
+
+// ─────────────────────────── 어르신 ───────────────────────────
+@Composable
+private fun HomeScreen(state: ScreenState, go: (String) -> Unit) {
+    Screen {
+        Heading("안녕하세요${state.session?.name?.let { ", $it 님" } ?: ""}!")
+        Text("오늘은 어떤 이야기를 나눌까요?")
+        Spacer(Modifier.height(4.dp))
+        Button(
+            onClick = { go("talk") },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 142.dp),
+            shape = RoundedCornerShape(24.dp),
+            contentPadding = PaddingValues(18.dp)
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(painterResource(R.drawable.ic_talk), contentDescription = null, modifier = Modifier.size(48.dp))
+                Text("AI와 대화하기", fontSize = 24.sp, fontWeight = FontWeight.Bold)
             }
-            composable("guardian-activity") {
-                Screen {
-                    val report = state.guardianReport
-                    if (report != null) {
-                        GuardianActivity(report)
-                    } else {
-                        Heading("어르신의 하루")
-                        Text("활동을 보려면 어르신을 연결해 주세요.")
+        }
+        OutlinedButton(
+            onClick = { go("quiz") },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp),
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.5.dp, Green),
+            contentPadding = PaddingValues(14.dp)
+        ) {
+            Icon(painterResource(R.drawable.ic_quiz), contentDescription = null, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("놀이하기", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        }
+        OutlinedButton(onClick = { go("sharing") }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            Text("보호자 연결 · 공유 설정")
+        }
+    }
+}
+
+@Composable
+private fun QuizScreen(state: ScreenState, model: AppViewModel, toTalk: () -> Unit) {
+    LaunchedEffect(Unit) { if (!state.categoriesLoaded) model.loadCategories() }
+    Screen {
+        Heading("놀이")
+        Text("하고 싶은 놀이를 골라 주세요. 언제든 그만할 수 있어요.")
+        Status(state)
+        Text("관심사 퀴즈", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        state.categories.forEach { c ->
+            Action(c.label, !state.pending) { model.startQuiz(c.code); toTalk() }
+        }
+        if (state.error != null && !state.categoriesLoaded) Action("다시 불러오기") { model.loadCategories() }
+        HorizontalDivider()
+        Text("추억 이야기", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("AI가 기억하는 이야기로 옛날 이야기를 나눠요.")
+        Action("추억 이야기 나누기", !state.pending) { model.startRecall(); toTalk() }
+    }
+}
+
+@Composable
+private fun MemoriesScreen(state: ScreenState, model: AppViewModel) {
+    var confirming by remember { mutableStateOf<Memory?>(null) }
+    LaunchedEffect(Unit) { model.loadMemories() }
+    Screen {
+        Heading("나의 기억")
+        Text("도란도란이 기억하고 있는 이야기예요. 언제든 지울 수 있어요. 보호자에게는 보이지 않아요.")
+        Status(state)
+        if (state.memoriesLoaded && state.memories.isEmpty()) Text("아직 기억한 이야기가 없어요. 대화를 나누면 생겨요.")
+        state.memories.forEach { memory ->
+            HorizontalDivider()
+            memory.topic?.let { Text(it, style = MaterialTheme.typography.titleLarge) }
+            Text(memory.content)
+            Text(memory.createdDay, style = MaterialTheme.typography.bodyMedium, color = Color(0xff52675c))
+            TextButton(onClick = { model.clearError(); confirming = memory }, enabled = !state.pending,
+                modifier = Modifier.heightIn(min = 48.dp)) { Text("지우기") }
+        }
+        if (state.error != null) Action("다시 불러오기", !state.pending) { model.loadMemories() }
+    }
+    confirming?.let { memory ->
+        AlertDialog(
+            onDismissRequest = { confirming = null },
+            title = { Text("이 기억을 지울까요?") },
+            text = { Text(memory.content) },
+            confirmButton = {
+                TextButton(onClick = { confirming = null; model.deleteMemory(memory.id) },
+                    modifier = Modifier.heightIn(min = 48.dp)) { Text("지우기") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text("취소") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SharingScreen(state: ScreenState, model: AppViewModel) {
+    LaunchedEffect(Unit) { model.loadSharing() }
+    var leaving by remember { mutableStateOf(false) }
+    Screen {
+        Heading("보호자 연결 · 공유")
+        Text("보호자가 볼 수 있는 건 어르신이 허락한 항목의 하루 요약뿐이에요. 대화 원문과 기억은 보이지 않아요.")
+        Status(state)
+
+        Text("새 보호자 연결", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        val invite = state.invite
+        if (invite == null) {
+            Action("연결 코드 만들기", !state.pending) { model.createInvite() }
+        } else {
+            Surface(color = Mint, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(invite.code.chunked(3).joinToString(" "), fontSize = 40.sp, fontWeight = FontWeight.Bold,
+                        color = Green, modifier = Modifier.semantics { contentDescription = "연결 코드 ${invite.code}" })
+                    Text("보호자 앱에 이 숫자를 입력하게 해 주세요. 30분 동안 한 번 쓸 수 있어요.", textAlign = TextAlign.Center)
+                }
+            }
+            OutlinedButton(onClick = { model.loadSharing() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("보호자가 입력했어요 → 목록 새로고침")
+            }
+        }
+
+        val byLink = state.consents.groupBy { it.linkId }
+        if (state.sharingLoaded && byLink.isEmpty()) Text("아직 연결된 보호자가 없어요.")
+        byLink.forEach { (linkId, items) ->
+            HorizontalDivider()
+            Text("${items.first().guardianName} 님에게 공유", style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold)
+            items.forEach { c ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(c.label)
+                        if (c.category == "HEALTH") Text("건강 이야기는 민감한 정보예요. 신중히 정해 주세요.",
+                            style = MaterialTheme.typography.bodyMedium, color = Color(0xff8a4b00))
                     }
-                    OutlinedButton(
-                        onClick = { nav.popBackStack() },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                    ) { Text("연결된 어르신 관리") }
+                    Switch(checked = c.granted, enabled = !state.pending,
+                        onCheckedChange = { model.setConsent(linkId, c.category, it) },
+                        modifier = Modifier.semantics { contentDescription = "${c.label} 공유" })
+                }
+            }
+            TextButton(onClick = { model.unlink(linkId) }, enabled = !state.pending,
+                modifier = Modifier.heightIn(min = 48.dp)) { Text("이 보호자와 연결 끊기") }
+        }
+
+        HorizontalDivider()
+        TextButton(onClick = { leaving = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("이 기기에서 나가기") }
+    }
+    if (leaving) {
+        AlertDialog(
+            onDismissRequest = { leaving = false },
+            title = { Text("이 기기에서 나갈까요?") },
+            text = { Text("어르신 계정은 이름만으로 만들어져서, 나가면 같은 계정으로 다시 들어올 수 없어요. 대화와 기억도 이 기기에서 다시 볼 수 없어요.") },
+            confirmButton = { TextButton(onClick = { leaving = false; model.signOut() }) { Text("나가기") } },
+            dismissButton = { TextButton(onClick = { leaving = false }) { Text("취소") } }
+        )
+    }
+}
+
+// ─────────────────────────── 보호자 ───────────────────────────
+@Composable
+private fun GuardianScreen(state: ScreenState, model: AppViewModel, open: () -> Unit) {
+    var code by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) { model.loadElders() }
+    Screen {
+        Heading("보호자 모드")
+        state.session?.let { Text("${it.name} 님으로 로그인했어요.") }
+        Status(state)
+        state.notice?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Green) }
+
+        if (state.elders.isNotEmpty()) Text("연결된 어르신", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        state.elders.forEach { link ->
+            Action("${link.elderName} 님의 하루 보기", !state.pending) { model.selectElder(link); open() }
+        }
+        if (state.eldersLoaded && state.elders.isEmpty()) Text("아직 연결된 어르신이 없어요.")
+
+        HorizontalDivider()
+        Text("어르신 연결하기", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("어르신 앱의 '보호자 연결 · 공유 설정'에서 만든 6자리 코드를 입력해 주세요.")
+        OutlinedTextField(code, { code = it.filter(Char::isDigit).take(6) }, singleLine = true,
+            label = { Text("연결 코드 6자리") }, modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+        Action("연결하기", code.length == 6 && !state.pending) { model.join(code); code = "" }
+
+        HorizontalDivider()
+        OutlinedButton(onClick = { model.signOut() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("로그아웃") }
+    }
+}
+
+@Composable
+private fun GuardianActivity(state: ScreenState, model: AppViewModel) {
+    val elder = state.selectedElder
+    var selected by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    val today = LocalDate.now()
+    val date = LocalDate.parse(selected).coerceAtMost(today)
+    LaunchedEffect(elder?.elderId, date) { model.loadDay(date) }
+    val formatter = remember { DateTimeFormatter.ofPattern("yyyy년 M월 d일", Locale.KOREAN) }
+    Screen {
+        Heading("${elder?.elderName ?: "어르신"} 님의 하루")
+        Surface(color = Mint, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { selected = date.minusDays(1).toString() },
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics { contentDescription = "이전 날짜" }
+                ) { Text("‹", fontSize = 26.sp) }
+                Text(date.format(formatter), modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
+                    fontWeight = FontWeight.Bold)
+                TextButton(enabled = date.isBefore(today), onClick = { selected = date.plusDays(1).toString() },
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics { contentDescription = "다음 날짜" }
+                ) { Text("›", fontSize = 26.sp) }
+            }
+        }
+        Status(state)
+        val report = state.report?.takeIf { it.day == date }
+        if (report != null) {
+            OutlinedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, Color(0xffbfd7c9))) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(if (date == today) "오늘의 이야기" else "이날의 이야기", color = Green,
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    if (report.items.isEmpty()) Text("어르신이 공유한 항목이 없어요.")
+                    report.items.forEach { item ->
+                        Text(item.label, fontWeight = FontWeight.Bold)
+                        Text(item.summary ?: "이날은 이야기가 없었어요.")
+                    }
+                    val hidden = report.hidden.filter { it != "PLAY" }.mapNotNull { CATEGORY_LABELS[it] }
+                    if (hidden.isNotEmpty()) {
+                        HorizontalDivider()
+                        Text("공유하지 않은 항목: ${hidden.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text("AI가 대화를 요약한 내용이에요. 의학적 판단이 아니에요.", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Text(if (date == today) "오늘의 놀이" else "이날의 놀이", style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold)
+            val play = report.play
+            if (play == null) {
+                Text("놀이 참여는 공유되지 않았어요.")
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val recall = play.firstOrNull { it.kind == "RECALL" }
+                    val quiz = play.firstOrNull { it.kind == "QUIZ" }
+                    ActivityTile(Modifier.weight(1f), R.drawable.ic_talk, "추억 이야기", "${recall?.sessions ?: 0}번")
+                    ActivityTile(Modifier.weight(1f), R.drawable.ic_quiz, "관심사 퀴즈",
+                        "${quiz?.sessions ?: 0}번 · ${quiz?.quizCorrect ?: 0}/${quiz?.quizAnswered ?: 0} 정답")
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun PhoneScreen(
-    title: String,
-    label: String,
-    submit: String,
-    message: String? = null,
-    onExit: (() -> Unit)? = null,
-    onSubmit: (String) -> Unit
-) {
-    var phone by remember { mutableStateOf("") }
-    var invalid by remember { mutableStateOf(false) }
-    Screen {
-        Heading(title)
-        Text(if (onExit == null) "시연용 번호를 입력해 주세요. 인증 문자는 보내지 않아요."
-            else "어르신 로그인에 사용한 시연 번호나 예시 번호 010-0000-0001을 입력해 주세요.")
-        OutlinedTextField(phone, { phone = it; invalid = false }, label = { Text(label) },
-            modifier = Modifier.fillMaxWidth(), singleLine = true, isError = invalid,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-        if (invalid) Text("010으로 시작하는 전화번호 11자리를 입력해 주세요.",
-            color = MaterialTheme.colorScheme.error)
-        Action(submit, phone.isNotBlank()) {
-            val normalized = normalizeDemoPhone(phone)
-            if (normalized == null) invalid = true else onSubmit(normalized)
+        if (elder != null) {
+            HorizontalDivider()
+            TextButton(onClick = { model.unlinkElder(elder) }, enabled = !state.pending,
+                modifier = Modifier.heightIn(min = 48.dp)) { Text("이 어르신과 연결 끊기") }
         }
-        message?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-        if (onExit != null) {
-            OutlinedButton(onClick = onExit, modifier = Modifier.heightIn(min = 48.dp)) { Text("역할 다시 선택") }
-        }
-    }
-}
-
-@Composable
-private fun GuardianActivity(report: Map<LocalDate, SeniorDay>) {
-    var today by remember { mutableStateOf(LocalDate.now()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(30_000)
-            today = LocalDate.now()
-        }
-    }
-    var selectedDay by rememberSaveable { mutableStateOf<String?>(null) }
-    val date = selectedDay?.let(LocalDate::parse)?.coerceAtMost(today) ?: today
-    val day = report[date] ?: SeniorDay()
-    val formatter = remember { DateTimeFormatter.ofPattern("yyyy년 M월 d일", Locale.KOREAN) }
-
-    Heading("어르신의 하루")
-    Surface(color = Mint, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(
-                onClick = { selectedDay = date.minusDays(1).toString() },
-                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = "이전 날짜" }
-            ) { Text("‹", fontSize = 26.sp) }
-            Text(date.format(formatter), modifier = Modifier.weight(1f),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.Bold)
-            TextButton(
-                enabled = date.isBefore(today),
-                onClick = {
-                    val next = date.plusDays(1)
-                    selectedDay = next.takeIf { it.isBefore(today) }?.toString()
-                },
-                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = "다음 날짜" }
-            ) { Text("›", fontSize = 26.sp) }
-        }
-    }
-
-    OutlinedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, Color(0xffbfd7c9))) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_talk), null, tint = Green)
-                Text(if (date == today) "오늘의 이야기" else "이날의 이야기",
-                    color = Green, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            }
-            val summary = day.summary
-            if (summary.isBlank()) {
-                Text("공유된 대화 요약이 없어요.")
-            } else {
-                Text(summary)
-                HorizontalDivider()
-                Text("어르신이 공유에 동의한 대화의 요약입니다.")
-                Text("시연용 요약", style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-    }
-
-    Text(if (date == today) "오늘의 활동" else "이날의 활동", style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        ActivityTile(Modifier.weight(1f), R.drawable.ic_talk, "AI 대화",
-            if (day.talked) "참여했어요" else "참여 기록 없음")
-        ActivityTile(Modifier.weight(1f), R.drawable.ic_quiz, "관심사 퀴즈", "${day.answeredQuestionIds.size}문제")
     }
 }
 
@@ -313,18 +500,17 @@ private fun ActivityTile(modifier: Modifier, icon: Int, label: String, value: St
         Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(painterResource(icon), null, tint = Green)
-            Text(label, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = Green)
-            Text(value, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = Green,
-                fontWeight = FontWeight.Bold)
+            Text(label, textAlign = TextAlign.Center, color = Green)
+            Text(value, textAlign = TextAlign.Center, color = Green, fontWeight = FontWeight.Bold)
         }
     }
 }
 
+// ─────────────────────────── 공통 ───────────────────────────
 private fun NavHostController.open(route: String) {
     if (route == "home" && popBackStack("home", false)) return
     navigate(route) { launchSingleTop = true }
 }
-
 
 @Composable
 fun Screen(scrollState: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
@@ -345,140 +531,10 @@ fun Action(label: String, enabled: Boolean = true, action: () -> Unit) {
     }
 }
 
-
 @Composable
 fun Status(state: ScreenState, waiting: String = "잠시만 기다려 주세요.") {
     if (state.pending) Text(waiting, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     state.error?.let {
         Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
-    }
-}
-
-@Composable
-private fun MemoriesScreen(state: ScreenState, model: AppViewModel) {
-    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
-    var confirmingId by rememberSaveable { mutableStateOf<String?>(null) }
-    var retryDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(editingId, state.savedMemoryId) {
-        if (editingId != null && editingId == state.savedMemoryId) {
-            editingId = null
-            model.clearSavedMemory()
-        }
-    }
-    LaunchedEffect(retryDeleteId, state.memories) {
-        if (retryDeleteId != null && state.memories.none { it.id == retryDeleteId }) retryDeleteId = null
-    }
-    LaunchedEffect(state.pending, state.memoriesLoaded, state.error) {
-        if (!state.pending && !state.memoriesLoaded && state.error == null) model.loadMemories()
-    }
-    Screen {
-        Heading("나의 기억")
-        Text("도란도란이 기억하고 있는 이야기예요. 언제든 수정하거나 삭제할 수 있어요.")
-        Status(state)
-        if (state.memoriesLoaded && state.memories.isEmpty()) Text("저장된 기억이 없어요.")
-        state.memories.forEach { memory ->
-            HorizontalDivider()
-            Text(memory.title, style = MaterialTheme.typography.titleLarge)
-            Text(memory.text)
-            OutlinedButton(onClick = {
-                model.clearError()
-                model.clearSavedMemory()
-                editingId = memory.id
-            }, enabled = !state.pending,
-                modifier = Modifier.heightIn(min = 48.dp)) { Text("수정") }
-            TextButton(onClick = { model.clearError(); confirmingId = memory.id }, enabled = !state.pending,
-                modifier = Modifier.heightIn(min = 48.dp)) { Text("삭제") }
-        }
-        if (state.error != null && editingId == null) {
-            val retryId = retryDeleteId
-            Action(if (retryId == null) "목록 다시 불러오기" else "삭제 다시 시도", !state.pending) {
-                if (retryId == null) model.loadMemories() else confirmingId = retryId
-            }
-        }
-    }
-    val editing = state.memories.firstOrNull { it.id == editingId }
-    if (editing != null) {
-        var title by rememberSaveable(editing.id) { mutableStateOf(editing.title) }
-        var detail by rememberSaveable(editing.id) { mutableStateOf(editing.text) }
-        val close = { editingId = null; model.clearError() }
-        AlertDialog(
-            onDismissRequest = { if (!state.pending) close() },
-            title = { Text("기억 수정") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(title, { title = it }, label = { Text("제목") }, enabled = !state.pending,
-                        modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(detail, { detail = it }, label = { Text("내용") }, enabled = !state.pending,
-                        modifier = Modifier.fillMaxWidth())
-                    Status(state)
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = !state.pending && title.isNotBlank() && detail.isNotBlank(),
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    onClick = { model.updateMemory(editing.copy(title = title, text = detail)) }) {
-                    Text(if (state.error == null) "저장" else "다시 저장")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = close, enabled = !state.pending, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("취소")
-                }
-            }
-        )
-    }
-    val confirming = state.memories.firstOrNull { it.id == confirmingId }
-    if (confirming != null) {
-        AlertDialog(
-            onDismissRequest = { confirmingId = null },
-            title = { Text("이 기억을 삭제할까요?") },
-            text = { Text(confirming.title) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmingId = null
-                    retryDeleteId = confirming.id
-                    model.deleteMemory(confirming)
-                }, modifier = Modifier.heightIn(min = 48.dp)) { Text("삭제") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmingId = null }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("취소")
-                }
-            }
-        )
-    }
-}
-
-@Composable
-private fun QuizScreen(state: ScreenState, model: AppViewModel) {
-    LaunchedEffect(state.pending, state.quizLoaded, state.error) {
-        if (!state.pending && !state.quizLoaded && state.error == null) model.loadQuiz()
-    }
-    Screen {
-        Heading("관심사 퀴즈")
-        Status(state)
-        val question = state.questions.getOrNull(state.questionIndex)
-        if (question != null) {
-            var selected by rememberSaveable(question.id) { mutableStateOf<String?>(null) }
-            Text(question.interest.label)
-            Text(question.text, style = MaterialTheme.typography.headlineSmall)
-            question.choices.forEach { choice ->
-                Action(choice, !state.pending && state.feedback == null) {
-                    selected = choice
-                    model.answer(question, choice)
-                }
-            }
-            val retry = selected
-            if (state.error != null && retry != null) {
-                Action("다시 시도", !state.pending) { model.answer(question, retry) }
-            }
-            state.feedback?.let {
-                Text(it.text, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                Action("다음 문제") { model.nextQuestion() }
-            }
-        } else if (!state.pending) {
-            if (state.error == null) Text(if (state.questions.isEmpty()) "준비된 문제가 없어요." else "퀴즈를 모두 풀었어요.")
-            Action(if (state.questions.isEmpty()) "다시 불러오기" else "처음부터 풀기") { model.loadQuiz() }
-        }
     }
 }

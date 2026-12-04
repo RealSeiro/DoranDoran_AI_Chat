@@ -38,8 +38,10 @@ KST = ZoneInfo("Asia/Seoul")
 STORE = ROOT / "chat_memory.json"
 CATS = [{"code": "MEAL", "label": "식사"}, {"code": "MOOD", "label": "기분"},
         {"code": "ACTIVITY", "label": "활동"}, {"code": "HEALTH", "label": "건강 관련 언급"}]
-QUIZ = [{"code": "MUSIC", "label": "음악·트로트"}, {"code": "FOOD", "label": "음식·요리"}, {"code": "TRAVEL", "label": "여행·지역"}]
-QUIZ_WORDS = {"음악": "MUSIC", "트로트": "MUSIC", "음식": "FOOD", "요리": "FOOD", "여행": "TRAVEL", "지역": "TRAVEL"}
+QUIZ = [{"code": "MUSIC", "label": "음악·트로트"}, {"code": "FOOD", "label": "음식·요리"}, {"code": "TRAVEL", "label": "여행·지역"},
+        {"code": "PROVERB", "label": "속담"}, {"code": "SEASON", "label": "명절·절기"}]
+QUIZ_WORDS = {"음악": "MUSIC", "트로트": "MUSIC", "음식": "FOOD", "요리": "FOOD", "여행": "TRAVEL", "지역": "TRAVEL",
+              "속담": "PROVERB", "명절": "SEASON", "절기": "SEASON"}
 QUESTIONS_PER_PLAY = 3          # 서버와 같이 한 판에 3문제
 FALLBACK = "죄송해요, 제가 잘 못 들었어요. 한 번만 다시 말씀해 주시겠어요?"
 GRAY, GREEN, RED, BOLD, END = "\033[90m", "\033[32m", "\033[31m", "\033[1m", "\033[0m"

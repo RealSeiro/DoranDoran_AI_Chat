@@ -12,7 +12,7 @@ from .rules import evidence_ok, judge_quiz
 
 FALLBACK_SAY = "죄송해요, 제가 잘 못 들었어요. 한 번만 다시 말씀해 주시겠어요?"
 NEUTRAL_SAY = "그러셨군요. 이야기 더 들려주세요."
-QUIZ_LABELS = {"MUSIC": "음악·트로트", "FOOD": "음식·요리", "TRAVEL": "여행·지역"}
+QUIZ_LABELS = {"MUSIC": "음악·트로트", "FOOD": "음식·요리", "TRAVEL": "여행·지역", "PROVERB": "속담", "SEASON": "명절·절기"}
 
 
 def now_kst() -> datetime:
@@ -231,7 +231,7 @@ def handle_turn(conn, elder_id: int, cid: int, text: str) -> dict:
         others = [x for r in rows(conn, """SELECT answer, accepted FROM quiz_questions
                                            WHERE category = :c AND id <> :q""", c=q["category"], q=q["id"])
                   for x in [r["answer"], *r["accepted"]]]
-        correct = judge_quiz(text, q["answer"], q["accepted"], others)
+        correct = judge_quiz(text, q["answer"], q["accepted"], others, context=f'{q["question"]} {q["hint"] or ""}')
         answered = prog["answered"] + 1
         finished = answered >= QUIZ_QUESTIONS_PER_PLAY
         nxt = None if finished else pick_question(conn, elder_id, p["quiz_category"], [*prog["ids"], q["id"]])

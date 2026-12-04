@@ -1,6 +1,6 @@
 """퀴즈 정답 판정 정확도 평가 (계획서 목표: 90% 이상). API를 쓰지 않는다.
 
-서버 규칙 app/rules.py의 judge_quiz를, schema.sql의 문제은행 30문제에 대해 어르신이 실제로 할 법한 답변 형태로 시험한다.
+서버 규칙 app/rules.py의 judge_quiz를, 문제은행 원본 quiz_bank.json의 모든 문제에 대해 어르신이 실제로 할 법한 답변 형태로 시험한다.
 각 답변에는 사람이 정한 정답 라벨(맞음/틀림)이 붙어 있고, 판정 결과와 비교해 정확도를 구한다.
 
 답변 형태 (문제마다)
@@ -8,6 +8,8 @@
                          되묻기("~ 아닌가?") / 머뭇거림("음... ~?") / 띄어쓰기 섞임 / 인정 표현(있을 때)
   틀림으로 봐야 하는 답: "몰라" / 같은 분야 다른 문제의 정답 / "~ 아니고 (다른 답)" / "~는 아니야" /
                          여러 개 찍기("(다른 답) 아니면 ~?")
+  분야 확장(속담·명절)으로 추가: 말끝 바꿈("오는 말이 고와요" → "고와", 맞음) / 문제·힌트에 나온 다른 정답과 함께 말함
+                         ("제주도 한라산", 맞음) / 속담 앞부분만("외양간", 틀림)
 라벨 기준은 팀 합의가 필요하다. 특히 '되묻기'(맞음)와 '여러 개 찍기'(틀림)는 정책에 따라 달라질 수 있다.
 
 실행: python scripts/quiz_judge_eval.py   → pilot_results/quiz_eval_results.csv, 화면 요약
@@ -28,11 +30,7 @@ from app.rules import judge_quiz, normalize  # noqa: E402
 
 
 def load_bank() -> list[dict]:
-    sql = (ROOT / "schema.sql").read_text(encoding="utf-8")
-    block = sql[sql.index("INSERT INTO quiz_questions"):]
-    rows = re.findall(r"\('(\w+)', '((?:[^']|'')*)', '([^']*)', '\{([^}]*)\}', '((?:[^']|'')*)'\)", block)
-    return [{"category": c, "question": q.replace("''", "'"), "answer": a,
-             "accepted": [x for x in acc.split(",") if x], "hint": h.replace("''", "'")} for c, q, a, acc, h in rows]
+    return json.loads((ROOT / "quiz_bank.json").read_text(encoding="utf-8"))["questions"]
 
 
 def has_batchim(word: str) -> bool:
@@ -40,7 +38,7 @@ def has_batchim(word: str) -> bool:
     return "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 != 0
 
 
-def variants(q: dict, other: str) -> list[tuple[str, str, int]]:
+def variants(q: dict, other: str, others: list[str]) -> list[tuple[str, str, int]]:
     a = q["answer"]
     yo = "이에요" if has_batchim(a) else "예요"
     ilgeol = "일걸" if has_batchim(a) else "일걸"
@@ -60,21 +58,25 @@ def variants(q: dict, other: str) -> list[tuple[str, str, int]]:
         ("여러 개 찍기", f"{other} 아니면 {a}?", 0),
     ]
     out += [(f"인정 표현", acc, 1) for acc in q["accepted"]]
+    # 말끝 바꿈: 인정 표현이 "~요"로 끝나면 반말로 ("오는 말이 고와요" → "오는 말이 고와")
+    out += [("말끝 바꿈(반말)", acc[:-1], 1) for acc in q["accepted"] if acc.endswith("요") and len(acc) > 4]
+    # 문제·힌트에 나온 말(다른 문제의 정답이기도 한 말)을 정답과 함께 말함 → 찍기가 아니므로 맞음
+    told = normalize(q["question"] + (q.get("hint") or ""))
+    echo = next((o for o in others if len(normalize(o)) >= 2 and normalize(o) in told), None)
+    if echo:
+        out.append(("힌트 말 섞음", f"{echo} {a}", 1))
+    # 속담 앞부분만: 뜻이 완성되지 않으면 틀림 ("외양간 고친다" → "외양간")
+    head = a.split()[0] if " " in a else None
+    if q["category"] == "PROVERB" and head and len(head) >= 2:
+        out.append(("앞부분만(속담)", head, 0))
     return out
 
 
 def main():
     bank = load_bank()
-    assert len(bank) == 30, f"문제은행 파싱 결과 {len(bank)}개"
-    for q in bank:
-        q["source"] = "기존"
-    if "--with-draft" in sys.argv:          # 확장 초안(scripts/quiz_bank_draft.json)도 함께 시험
-        draft = json.loads((ROOT / "scripts" / "quiz_bank_draft.json").read_text(encoding="utf-8"))["questions"]
-        bank += [{**q, "source": "초안"} for q in draft]
-        qs = [x["question"] for x in bank]
-        dup = {x for x in qs if qs.count(x) > 1}
-        short = [x["answer"] for x in bank if len(x["answer"].replace(" ", "")) == 1]
-        print(f"초안 포함 {len(bank)}문제 | 중복 문제 {len(dup)}개 | 한 글자 정답 {short}")
+    for i, q in enumerate(bank, 1):
+        q["source"] = "기존" if i <= 30 else "추가"
+    print(f"문제 {len(bank)}개")
     # 문제·힌트가 정답(또는 인정 표현)을 그대로 드러내는지 점검
     leaks = [(q["question"], q["answer"], a) for q in bank for a in [q["answer"], *q["accepted"]]
              if len(normalize(a)) >= 2 and (normalize(a) in normalize(q.get("hint", "")) or normalize(a) in normalize(q["question"]))]
@@ -90,8 +92,9 @@ def main():
         peers = [p for p in by_cat[q["category"]] if p is not q and p["answer"] not in own]
         other = peers[0]["answer"]
         others = [x for p in peers for x in [p["answer"], *p["accepted"]] if x not in own]
-        for kind, said, gold in variants(q, other):
-            got = int(judge_quiz(said, q["answer"], q["accepted"], others))
+        context = f'{q["question"]} {q.get("hint") or ""}'
+        for kind, said, gold in variants(q, other, others):
+            got = int(judge_quiz(said, q["answer"], q["accepted"], others, context=context))
             results.append({"source": q["source"], "category": q["category"], "question": q["question"], "answer": q["answer"],
                             "답변 형태": kind, "어르신 답변": said, "정답 라벨": gold, "서버 판정": got,
                             "일치": int(got == gold)})
@@ -117,11 +120,16 @@ def main():
         kinds[r["답변 형태"]].append(r["일치"])
     for k, v in kinds.items():
         print(f"  {k:<22} {sum(v)}/{len(v)} ({sum(v) / len(v):.0%})")
+    print("\n분야별 정확도")
+    cats = defaultdict(list)
+    for r in results:
+        cats[r["category"]].append(r["일치"])
+    for k, v in cats.items():
+        print(f"  {k:<10} {sum(v)}/{len(v)} ({sum(v) / len(v):.1%})")
+    for src in ("기존", "추가"):
+        part = [r for r in results if r["source"] == src]
+        print(f"  [{src} 문제] {sum(r['일치'] for r in part) / len(part):.1%} ({sum(r['일치'] for r in part)}/{len(part)})")
     print("\n틀린 판정 예시")
-    if "--with-draft" in sys.argv:
-        for src in ("기존", "초안"):
-            sub = [r for r in results if r["source"] == src]
-            print(f"  [{src}] {sum(r['일치'] for r in sub) / len(sub):.1%} ({sum(r['일치'] for r in sub)}/{len(sub)})")
     for r in [r for r in results if not r["일치"]][:25]:
         print(f"  [{r['답변 형태']}] 정답 '{r['answer']}' / 답변 '{r['어르신 답변']}' → 라벨 {r['정답 라벨']}, 판정 {r['서버 판정']}")
     print(f"\n저장: {out}")

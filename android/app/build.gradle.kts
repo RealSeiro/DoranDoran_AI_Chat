@@ -14,6 +14,7 @@ android {
         versionName = "0.2"
     }
     buildFeatures { compose = true }
+    testOptions { unitTests.all { it.environment("DORANDORAN_TEST_SERVER", System.getenv("DORANDORAN_TEST_SERVER") ?: "") } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -24,6 +25,8 @@ if (file("google-services.json").isFile) apply(plugin = "com.google.gms.google-s
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")          // 단위 시험에서 진짜 JSON 파서 사용
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("com.google.firebase:firebase-messaging:24.1.2")
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))
     implementation("androidx.compose.material3:material3")

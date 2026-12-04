@@ -40,20 +40,16 @@ fun TalkScreen(state: ScreenState, model: AppViewModel) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var draft by remember { mutableStateOf("") }
-    var submitted by remember { mutableStateOf(false) }
-    var previousCount by remember { mutableIntStateOf(state.turns.size) }
     var micDenied by remember { mutableStateOf(false) }
-    var recall by rememberSaveable { mutableStateOf(false) }
-    var confirmShare by remember { mutableStateOf<Turn?>(null) }
+    var spokenId by rememberSaveable { mutableLongStateOf(-1L) }
     val scroll = rememberScrollState()
-    val turnCount = state.turns.size
-    LaunchedEffect(turnCount) {
-        if (turnCount > 0) scroll.scrollTo(scroll.maxValue)
+    LaunchedEffect(Unit) { model.openTalk() }               // 대화가 없으면 새로 시작 (AI가 먼저 인사)
+    LaunchedEffect(state.messages.size) {
+        if (state.messages.isNotEmpty()) scroll.scrollTo(scroll.maxValue)
     }
     val onSpeech by rememberUpdatedState<(String) -> Unit> { text ->
         draft = text
-        submitted = true
-        model.send(text, recall)
+        model.send(text)
     }
     val voice = remember(context) { KoreanVoice(context) { onSpeech(it) } }
 
@@ -68,16 +64,14 @@ fun TalkScreen(state: ScreenState, model: AppViewModel) {
         }
     }
 
-    LaunchedEffect(state.turns.size, state.error) {
-        if (submitted && state.turns.size > previousCount) {
-            draft = ""
-            submitted = false
-            if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                voice.speak(state.turns.last().reply)
-            }
+    // AI의 새 말이 오면 소리로 읽어 주고, 보낸 글은 비운다
+    val lastAi = state.messages.lastOrNull { !it.fromElder }
+    LaunchedEffect(lastAi?.id) {
+        if (lastAi != null && lastAi.id != spokenId) {
+            spokenId = lastAi.id
+            if (state.messages.lastOrNull()?.fromElder == false) draft = ""
+            if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) voice.speak(lastAi.text)
         }
-        if (state.error != null) submitted = false
-        previousCount = state.turns.size
     }
 
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -86,22 +80,35 @@ fun TalkScreen(state: ScreenState, model: AppViewModel) {
     }
     Screen(scrollState = scroll) {
         Heading("AI 대화")
-        FilterChip(selected = recall, onClick = { recall = !recall },
-            enabled = !state.pending && !voice.listening,
-            label = { Text(if (recall) "일상 대화로 돌아가기" else "추억 이야기 나누기") }, modifier = Modifier.heightIn(min = 48.dp))
-        Text(if (recall) "어릴 때 즐겨 듣던 노래나 기억나는 일을 말씀해 주세요."
-            else "오늘은 어떤 하루를 보내셨어요?")
-        Text("시연 모드 · 예시 답변")
-        state.turns.forEach { turn ->
-            ConversationBubble("나", turn.input, own = true)
-            ConversationBubble("도란도란", turn.reply, own = false)
-            if (turn.summary != null) {
-                TextButton(
-                    onClick = { if (turn.shared) model.setTurnSharing(turn.id, false) else confirmShare = turn },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text(if (turn.shared) "이 요약 공유 취소" else "이 대화 요약 공유") }
+        state.messages.forEach { m ->
+            ConversationBubble(if (m.fromElder) "나" else "도란도란", m.text, own = m.fromElder)
+        }
+
+        val play = state.play
+        if (play != null) {
+            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (play.kind == "QUIZ") {
+                        Text("관심사 퀴즈 ${(play.answered ?: 0) + 1} / ${play.total ?: 3}", fontWeight = FontWeight.Bold)
+                        play.question?.let { Text(it, style = MaterialTheme.typography.titleLarge) }
+                        Text("정답이라고 생각하는 걸 말하거나 적어 주세요.")
+                    } else {
+                        Text("추억 이야기 중이에요", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(onClick = { model.stopPlay() }, enabled = !state.pending,
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text("놀이 그만하기") }
+                }
             }
         }
+
+        if (state.conversationEnded) {
+            Text("오늘 대화를 마쳤어요. 고마워요!", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Action("새 대화 시작하기", !state.pending) { model.openTalk() }
+            Status(state)
+            return@Screen
+        }
+
         Text("마이크는 말씀을 글로 바꾸는 데 사용해요. 글로 입력해도 괜찮아요.")
         Action(if (voice.listening) "말하기 중지" else "말하기 시작", !state.pending) {
             if (voice.listening) voice.stop()
@@ -117,34 +124,23 @@ fun TalkScreen(state: ScreenState, model: AppViewModel) {
             }
         }
         voice.message?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-        OutlinedTextField(draft, { draft = it }, enabled = !state.pending,
+        OutlinedTextField(draft, { draft = it.take(1000) }, enabled = !state.pending,
             label = { Text("하고 싶은 이야기") }, modifier = Modifier.fillMaxWidth())
         Action(if (state.error == null) "이야기 보내기" else "다시 보내기", draft.isNotBlank() && !state.pending) {
             voice.stop()
-            submitted = true
-            model.send(draft, recall)
+            model.send(draft)
         }
         Status(state, "답변을 기다리고 있어요.")
-        state.turns.lastOrNull()?.let { turn ->
-            OutlinedButton(onClick = { if (voice.speaking) voice.stop() else voice.speak(turn.reply) },
+        lastAi?.let { m ->
+            OutlinedButton(onClick = { if (voice.speaking) voice.stop() else voice.speak(m.text) },
                 modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(if (voice.speaking) "읽기 중지" else "답변 다시 듣기")
             }
         }
-    }
-    confirmShare?.let { turn ->
-        AlertDialog(
-            onDismissRequest = { confirmShare = null },
-            title = { Text("이 요약을 보호자와 나눌까요?") },
-            text = { Text(turn.summary.orEmpty()) },
-            confirmButton = {
-                TextButton(onClick = {
-                    model.setTurnSharing(turn.id, true)
-                    confirmShare = null
-                }) { Text("공유하기") }
-            },
-            dismissButton = { TextButton(onClick = { confirmShare = null }) { Text("취소") } }
-        )
+        if (state.conversationId != null) {
+            TextButton(onClick = { voice.stop(); model.endTalk() }, enabled = !state.pending,
+                modifier = Modifier.heightIn(min = 48.dp)) { Text("오늘 대화 마치기") }
+        }
     }
 }
 

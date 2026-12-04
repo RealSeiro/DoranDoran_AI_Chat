@@ -55,7 +55,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 MemoryKind = Literal["INTEREST", "PREFERENCE", "EXPERIENCE", "PERSON", "OTHER"]
-QuizCategory = Literal["MUSIC", "FOOD", "TRAVEL"]
+QuizCategory = Literal["MUSIC", "FOOD", "TRAVEL", "PROVERB", "SEASON"]
 Text200 = Annotated[str, Field(min_length=2, max_length=200)]
 
 

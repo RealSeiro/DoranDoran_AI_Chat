@@ -32,7 +32,7 @@ uvicorn app.main:app --reload        # http://localhost:8000/docs
 | CON-09 | 하루 1번 대화 알림 | `app/scheduler.py` `send_daily_invites` · `notification_log` (같은 날 두 번 안 감, 재호출·보호자 경고 없음) |
 | MEM-04 | 기억 데이터 관리 | `memories` · AI가 낸 후보 중 **근거(어르신이 실제 한 말)가 확인되고, 내용이 그 근거와 겹치는 것만** 저장 (`app/rules.py` `evidence_ok`) |
 | MEM-06 | 기억 조회·삭제 API | `GET /me/memories`, `DELETE /me/memories/{id}` (본인만) |
-| GAME-05 | 퀴즈 문제은행 | `quiz_questions` 30문제 (정답 + 인정 표현). 지금은 전부 `verified = false`(검수 전)라 다 출제됨. 팀 검수 후 `verified = true`로 바꾸고 `.env`에 `QUIZ_ONLY_VERIFIED=1`이면 검수된 문제만 나옴 |
+| GAME-05 | 퀴즈 문제은행 | `quiz_questions` 105문제, 5분야 (음악·트로트 25, 음식·요리 25, 여행·지역 25, 속담 15, 명절·절기 15). 원본은 `quiz_bank.json`(검수 내역 `quiz_bank_review_notes.md`). 지금은 전부 `verified = false`(검수 전)라 다 출제됨. 팀 검수 후 `verified = true`로 바꾸고 `.env`에 `QUIZ_ONLY_VERIFIED=1`이면 검수된 문제만 나옴. **문제 고치는 법은 아래 "문제은행 고치기"** |
 | GAME-06 | 놀이 세션 관리 | `play_sessions` · `POST /conversations/{id}/play`, `/play/stop` · AI 제안 수락 시 자동 시작 |
 | GAME-08 | 놀이 참여 기록 | `play_sessions`, `quiz_answers` · `GET /me/plays/stats` |
 | GAME-09 | 퀴즈 정답 판정 | `app/rules.py` `judge_quiz` (서버가 문제은행 기준으로 판정 → 결과를 AI에게 알려 줌) |
@@ -43,6 +43,18 @@ uvicorn app.main:app --reload        # http://localhost:8000/docs
 | FAM-09 | 놀이 참여 현황 제공 | `GET /elders/{id}/days/{day}`의 `play` (PLAY 동의 시) |
 | SYS-02 탈퇴 | 계정 삭제 | `DELETE /me` — 그 사람 데이터 전부 즉시 삭제 |
 | SYS-02/04/06 | 인증·서버-AI 연동·DB | `app/auth.py`, `app/service.py`의 `call_ai`, `schema.sql` |
+
+## 문제은행 고치기
+
+1. `quiz_bank.json`만 고친다 (문제 추가·수정, 검수가 끝나면 `"verified": true`). 새 분야는 `new_categories`에 추가.
+2. `python scripts/build_quiz_bank.py` → `schema.sql`(새 DB용)과 `migrations/002_quiz_bank.sql`(이미 쓰는 DB용)이 다시 만들어진다.
+   - 이미 반영된 DB에 또 고친 내용을 넣으려면 `migrations/`에 새 번호 파일이 필요하다: 생성된 파일을 `003_quiz_bank_….sql` 같은 새 이름으로 복사해 둔다 (같은 이름은 한 번만 적용됨).
+   - 기존 문제의 **문장**을 바꿨다면 `scripts/build_quiz_bank.py`의 `MIGRATED_FROM`에 옛 문장 → 새 문장을 적는다 (같은 문제 번호를 유지해 퀴즈 기록이 끊기지 않게).
+3. `python scripts/quiz_judge_eval.py` → 정답 판정 정확도 확인 (API 비용 없음).
+4. 서버를 켜면 이미 쓰고 있는 DB에도 자동 반영된다 (`app/migrate.py`, 적용 기록은 `schema_migrations` 표).
+
+정답 판정(`app/rules.py`): 말끝("~요", "~이야")은 떼고 비교하고, 속담처럼 긴 답은 정답 쪽 말끝도 뗀다("오는 말이 고와요" = "오는 말이 고와").
+같은 분야 다른 정답을 함께 말하면 찍기로 보지만, 문제·힌트에 나온 말은 예외다("제주도 한라산" = 정답). "아니면"처럼 둘 중 고르는 말이 있으면 다시 찍기로 본다.
 
 ## 앱에서 접속
 - 에뮬레이터 `http://10.0.2.2:8000`, 실제 폰은 `uvicorn ... --host 0.0.0.0` 후 `http://<PC IP>:8000`
