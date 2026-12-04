@@ -48,8 +48,22 @@ uvicorn app.main:app --reload        # http://localhost:8000/docs
 - 푸시 `data.type`: `DAILY_INVITE` (어르신 폰, 누르면 대화 화면으로). `data.notification_id`(`invite-2026-10-23` 꼴)로 앱에서 중복 알림을 걸러낼 수 있음 (계획서 4.2 "중복 알림 수신")
 
 ## AI 연결 (곽민석 님)
-`ai/contract.py`에 약속이 다 있습니다. `ai/llm.py`에 `respond`, `summarize_day`를 같은 모양으로 만들고
-`python scripts/check_ai.py ai.llm` 통과 → `ai/__init__.py` import 한 줄 교체.
+`ai/contract.py`에 약속이 다 있습니다. 실제 LLM 연결은 `ai/llm.py`입니다.
+- `.env`의 `AI_MODULE=fake`(기본값)이면 규칙 기반 시험용 AI, `AI_MODULE=llm`이면 실제 LLM을 씁니다. 키가 없어도 서버·앱 개발은 fake로 됩니다.
+- 후보 모델 비교: `AI_PROVIDER`(회사)와 `AI_MODEL`(모델 이름)만 바꾸면 같은 프롬프트·같은 검증으로 다른 모델을 시험합니다. 새 회사는 `ai/llm.py`의 `_PROVIDERS`에 호출 함수 하나를 추가합니다.
+- 호출마다 콘솔에 `[ai-metrics] task=… provider=… model=… ms=… in=… out=…`(응답시간·토큰)이 찍힙니다. 대화 내용과 키는 남기지 않습니다.
+- 지원 회사(`AI_PROVIDER`): `openai`, `anthropic`, `gemini`, `exaone`. 키는 `.env`의 `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `EXAONE_API_KEY`.
+- 약속 검사: `python scripts/check_ai.py ai.llm` (실제 API를 몇 번 호출하므로 비용이 듭니다)
+- 후보 모델 파일럿 비교: `python scripts/pilot_compare.py --dry-run`(API 없이 흐름 확인) → `python scripts/pilot_compare.py`(후보 7개 × 사례 13개 × 기억 없음/있음 × 반복 2회 = 364회). 결과는 `pilot_results/<시각>/`에 `responses.csv`(자동 검사 + 사람 채점 칸), `summary.csv`(모델별 요약), `scoring_blind.csv`(모델명을 가린 채점용)로 저장. 이어서 `python scripts/pilot_judge.py judge pilot_results/<시각>`(LLM 채점 2개 + 사람 확인 표본 `human_sample.csv` 생성) → 사람이 표본을 채점한 뒤 `python scripts/pilot_judge.py agree pilot_results/<시각> 채점A.csv [채점B.csv]`(일치율·선정표 `selection.csv`). 한글 Windows에서 `pip install -r requirements.txt`가 cp949 오류로 실패하면 `set PYTHONUTF8=1` 후 다시 실행. 사례는 `scripts/pilot_cases.json`.
+- **본실험 (기억 없음 vs 기억 제공, 선정 모델 GPT-6 Luna):** 사례 120개(12개 유형 × 10, `scripts/build_main_cases.py` → `scripts/main_cases.json`). `python scripts/pilot_compare.py --cases-file scripts/main_cases.json --models gpt-6-luna --repeat 1` → `python scripts/pilot_judge.py judge pilot_results/<시각> --judges anthropic:claude-sonnet-5-5,gemini:gemini-3.8-flash --human-random 30` (후보와 다른 회사 채점관 2개 + 사람 확인 30건) → `python scripts/main_report.py pilot_results/<시각> --human 채점.xlsx`
+- **선정 모델과 설정:** `AI_MODULE=llm`, `AI_PROVIDER=openai`, `AI_MODEL=gpt-6-luna`. 프롬프트는 `AI_PROMPT_VERSION`(비우면 최신 v8, 실험 재현용으로 v1~v7 선택 가능).
+- **개인정보 마스킹:** 외부 API로 보내기 직전에 전화번호·주민번호·계좌/카드·이메일·상세 주소를 가립니다(`ai/privacy.py`, `AI_MASK_PII=1` 기본). DB의 원문은 그대로이고, 가린 표시가 든 기억 후보는 근거 검사에서 버려집니다. 평가: `python scripts/mask_eval.py`(무료)
+- **직접 대화해 보기 (DB·서버 없이):** `$env:PYTHONIOENCODING="utf-8"; .venv\Scripts\python.exe scripts\chat_cli.py --store test_memory.json` (명령 `/기억 /오늘 /요약 /퀴즈 음악 /회상 /그만 /새대화 /끝`, `--fake`면 API 없이)
+- **기억 추출 F1:** `python scripts/f1_eval.py` (가상 대화 36개 `scripts/f1_cases.json`, 약 $0.05)
+- **하루 요약·회상 놀이:** `python scripts/play_summary_eval.py` (요약 24건 + 회상 25건, 회상의 어르신 역할은 AI가 맡음, 약 $0.05)
+- **시험 세트(held-out, 프롬프트를 고치는 데 쓰지 않은 사례):** `--cases-file scripts/main_holdout_cases.json`(pilot_compare), `--cases-file scripts/f1_holdout_cases.json`(f1_eval), `--recall-file scripts/recall_holdout_cases.json`(play_summary_eval)
+- 실행별 결과·발견한 문제·개선 내용은 `pilot_results/README.md`에 정리되어 있습니다.
+
 Baseline(기억 없이) 비교 실험은 `.env`에서 `MEMORIES_IN_CONTEXT=0`으로 두고 서버를 켜면 됩니다. 이때 AI에 넘어가는 `memories`가 빈 목록이 됩니다.
 
 ## 폴더

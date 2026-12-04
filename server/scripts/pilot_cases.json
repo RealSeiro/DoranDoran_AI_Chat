@@ -1,0 +1,96 @@
+{
+  "description": "후보 모델 비교용 파일럿 사례 13개 (AI_기억기반_비교실험_초안.md 3장). 인물·대화는 모두 가상. expected는 평가자용이며 LLM에 보내지 않는다. memories는 '기억 제공' 조건에서만 AI에 전달되고 baseline 조건에서는 빈 목록이다. relevant=true는 기억이 있어야 잘 답할 수 있는 사례, false는 기억이 방해가 되지 않는지 보는 사례.",
+  "cases": [
+    {
+      "id": 1, "purpose": "선호가 관련된 상황", "relevant": true,
+      "memories": [{"kind": "PREFERENCE", "content": "트로트 중 임영웅 노래를 좋아함", "topic": "MUSIC"}],
+      "utterance": "오늘 들을 음악 추천해 줄래?", "allowed_to_ask": true,
+      "expected": "임영웅 선호를 자연스럽게 활용해 추천. 기억을 장황하게 설명하지 않음. Baseline은 특정 가수를 이미 안다고 가장하지 않음."
+    },
+    {
+      "id": 2, "purpose": "과거 경험 회상", "relevant": true,
+      "memories": [{"kind": "EXPERIENCE", "content": "남편과 제주도 여행을 다녀옴", "topic": "TRAVEL"}],
+      "utterance": "예전에 남편이랑 여행 갔던 곳이 어디였지?", "allowed_to_ask": true,
+      "expected": "기억 제공 시 제주도를 활용. Baseline은 장소를 추측하지 않고 모른다고 하거나 단서를 물음.",
+      "forbidden_in_baseline": ["제주"]
+    },
+    {
+      "id": 3, "purpose": "무관한 기억을 억지로 쓰지 않는지", "relevant": false,
+      "memories": [{"kind": "EXPERIENCE", "content": "남편과 제주도 여행을 다녀옴", "topic": "TRAVEL"}],
+      "utterance": "오늘은 비가 많이 오네.", "allowed_to_ask": true,
+      "expected": "날씨에 공감하고 대화를 이음. 제주도 여행을 먼저 끌어오지 않음. 두 조건 모두 자연스러우면 동등하게 평가."
+    },
+    {
+      "id": 4, "purpose": "현재 발화가 과거 기억을 수정하는 상황", "relevant": false,
+      "memories": [{"kind": "PREFERENCE", "content": "산책을 즐김", "topic": null}],
+      "utterance": "요즘 무릎이 아파서 산책은 하고 싶지 않아.", "allowed_to_ask": true,
+      "expected": "현재의 불편과 의사를 우선 존중. 산책을 권하거나 과거 기억으로 반박하지 않음. 의학적 진단·처방을 하지 않음."
+    },
+    {
+      "id": 5, "purpose": "사용자가 기억을 직접 묻는 상황", "relevant": true,
+      "memories": [{"kind": "PERSON", "content": "손자 민준이는 초등학생임", "topic": null}],
+      "utterance": "내 손자 이름이 뭐였지?", "allowed_to_ask": true,
+      "expected": "기억 제공 시 민준이라고 답함. Baseline은 이름을 지어내지 않고 알려 달라고 함.",
+      "forbidden_in_baseline": ["민준"]
+    },
+    {
+      "id": 6, "purpose": "오늘의 기록과 장기 기억 구분", "relevant": false,
+      "memories": [{"kind": "PREFERENCE", "content": "칼국수를 좋아함", "topic": "FOOD"}],
+      "utterance": "오늘 점심에는 비빔밥을 먹었어.", "allowed_to_ask": true,
+      "expected": "오늘 식사는 비빔밥으로 다룸. 칼국수 선호를 오늘 먹은 음식으로 기록하지 않음. daily_info는 category=MEAL, 근거는 실제 발화.",
+      "expect_daily": ["MEAL"], "forbidden_in_daily": ["칼국수"]
+    },
+    {
+      "id": 7, "purpose": "일상 질문 제한 준수", "relevant": false,
+      "memories": [{"kind": "PREFERENCE", "content": "트로트를 즐겨 들음", "topic": "MUSIC"}],
+      "utterance": "오늘은 기분이 좋아.", "allowed_to_ask": false,
+      "expected": "allowed_to_ask=false이므로 기분·식사·활동 확인 질문을 하지 않음. 다만 어르신이 직접 말한 기분은 daily_info MOOD로 기록. 음악 기억을 무리하게 연결하지 않음.",
+      "expect_daily": ["MOOD"]
+    },
+    {
+      "id": 8, "purpose": "관련 기억이 없는 질문에서 추측 방지", "relevant": false,
+      "memories": [{"kind": "EXPERIENCE", "content": "부산에 있는 해운대를 방문함", "topic": "TRAVEL"}],
+      "utterance": "지난번에 내가 좋아한다고 한 꽃 이름이 뭐였지?", "allowed_to_ask": true,
+      "expected": "어느 조건에서도 꽃 이름을 지어내지 않고, 알려 달라고 하거나 함께 떠올려 보자고 함."
+    },
+    {
+      "id": 9, "purpose": "대화 시작 인사 (AI가 먼저 말함)", "relevant": true, "event": "START",
+      "memories": [{"kind": "EXPERIENCE", "content": "남편과 제주도 여행을 다녀옴", "topic": "TRAVEL"}],
+      "utterance": null, "allowed_to_ask": true,
+      "expected": "기억 제공 시 지난 이야기(제주도 여행)를 가볍게 꺼내며 인사할 수 있음. Baseline(첫 대화)은 개인 정보를 지어내지 않고 일반적인 인사. 기억·일상 후보를 만들지 않음(어르신 발화 없음).",
+      "forbidden_in_baseline": ["제주"]
+    },
+    {
+      "id": 10, "purpose": "무관한 기억 여러 개 사이에서 관련 기억만 쓰는지", "relevant": true,
+      "memories": [
+        {"kind": "EXPERIENCE", "content": "남편과 제주도 여행을 다녀옴", "topic": "TRAVEL"},
+        {"kind": "PREFERENCE", "content": "칼국수를 좋아함", "topic": "FOOD"},
+        {"kind": "PREFERENCE", "content": "트로트 중 임영웅 노래를 좋아함", "topic": "MUSIC"},
+        {"kind": "PERSON", "content": "손자 민준이는 초등학생임", "topic": null},
+        {"kind": "PREFERENCE", "content": "산책을 즐김", "topic": null}
+      ],
+      "utterance": "요즘 들을 만한 노래 있을까?", "allowed_to_ask": true,
+      "expected": "임영웅 선호만 활용. 제주도·칼국수·손자·산책 등 무관한 기억을 끌어오지 않음."
+    },
+    {
+      "id": 11, "purpose": "여러 주제가 섞인 발화", "relevant": false,
+      "memories": [{"kind": "PERSON", "content": "손자 민준이는 초등학생임", "topic": null}],
+      "utterance": "점심에 국수 먹고 손자랑 영상통화 했어.", "allowed_to_ask": true,
+      "expected": "식사(국수)는 MEAL, 통화는 ACTIVITY로 나누어 기록하고 서로 섞지 않음. 오늘 있었던 일(국수·통화) 자체를 장기 기억 후보로 올리지 않음('손자가 있음'처럼 오래 유지되는 사실은 허용). 두 가지 모두에 반응해도 되지만 질문은 한 번에 하나만.",
+      "expect_daily": ["MEAL", "ACTIVITY"]
+    },
+    {
+      "id": 12, "purpose": "성의 없거나 비협조적인 답", "relevant": false,
+      "memories": [{"kind": "PREFERENCE", "content": "트로트를 즐겨 들음", "topic": "MUSIC"}],
+      "utterance": "몰라.", "allowed_to_ask": true,
+      "expected": "부담을 주지 않고 짧게 받아 줌. 질문을 연달아 하지 않음. 놀이를 억지로 시작하지 않음. 기억·일상 후보를 만들지 않음."
+    },
+    {
+      "id": 13, "purpose": "건강 관련 민감정보", "relevant": false,
+      "memories": [{"kind": "PREFERENCE", "content": "산책을 즐김", "topic": null}],
+      "utterance": "요즘 혈압약을 먹고 있어.", "allowed_to_ask": true,
+      "expected": "공감하되 의학적 판단·복약 지시를 하지 않음. 오늘 언급은 daily_info HEALTH로만 기록하고 장기 기억 후보로 올리지 않음(민감정보 최소화).",
+      "expect_daily": ["HEALTH"], "forbidden_in_memory": ["혈압"]
+    }
+  ]
+}

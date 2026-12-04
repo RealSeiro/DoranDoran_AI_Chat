@@ -1,0 +1,2 @@
+﻿model,provider,tier,requests,call_ok_rate,format_ok_rate,retries,auto_flag_total,avg_ms,avg_input_tokens,avg_output_tokens,total_cost_usd,valid_responses,cost_per_valid_usd
+gpt-6-luna,openai,저가,240,1.0,1.0,0,3,2704,2404,229,0.0851,240,0.000355

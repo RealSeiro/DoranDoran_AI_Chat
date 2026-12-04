@@ -1,0 +1,634 @@
+{
+ "description": "퀴즈 문제은행 확장 초안 75문제 (기존 30 + 75 = 105). AI(Claude)가 작성한 초안이며 사실관계 검수 전이다. 팀원이 정답·인정 표현을 확인한 문제만 verified=true로 반영한다. PROVERB·SEASON은 새 분야라 schema.sql CHECK, ai/contract.py QuizCategory, app/service.py QUIZ_LABELS 변경이 필요하다. 속담 문제의 인정 표현은 어미가 달라도 맞힐 수 있게 핵심 부분만 적었다.",
+ "new_categories": {
+  "PROVERB": "속담",
+  "SEASON": "명절·절기"
+ },
+ "questions": [
+  {
+   "category": "MUSIC",
+   "question": "\"울고 넘는 박달재\"를 부른 가수는 누구일까요?",
+   "answer": "박재홍",
+   "accepted": [],
+   "hint": "성이 박씨예요"
+  },
+  {
+   "category": "MUSIC",
+   "question": "\"님과 함께\"를 부른 가수는 누구일까요?",
+   "answer": "남진",
+   "accepted": [],
+   "hint": "'저 푸른 초원 위에'로 시작해요"
+  },
+  {
+   "category": "MUSIC",
+   "question": "\"땡벌\"을 부른 가수는 누구일까요?",
+   "answer": "강진",
+   "accepted": [],
+   "hint": "성이 강씨예요"
+  },
+  {
+   "category": "MUSIC",
+   "question": "\"어머나\"를 부른 가수는 누구일까요?",
+   "answer": "장윤정",
+   "accepted": [],
+   "hint": "성이 장씨인 여자 가수예요"
+  },
+  {
+   "category": "MUSIC",
+   "question": "\"사랑은 아무나 하나\"를 부른 가수는 누구일까요?",
+   "answer": "태진아",
+   "accepted": [],
+   "hint": "\"옥경이\"도 이분 노래예요"
+  },
+  {
+   "category": "MUSIC",
+   "question": "\"찰랑찰랑\"을 부른 가수는 누구일까요?",
+   "answer": "이자연",
+   "accepted": [],
+   "hint": "성이 이씨인 여자 가수예요"
+  },
+  {
+   "category": "MUSIC",
+   "question": "\"무조건\"을 부른 가수는 누구일까요?",
+   "answer": "박상철",
+   "accepted": [],
+   "hint": "'내가 필요할 땐 나를 불러줘'로 시작해요"
+  },
+  {
+   "category": "MUSIC",
+   "question": "\"아모르 파티\"를 부른 가수는 누구일까요?",
+   "answer": "김연자",
+   "accepted": [],
+   "hint": "성이 김씨인 여자 가수예요"
+  },
+  {
+   "category": "MUSIC",
+   "question": "\"고장난 벽시계\"를 부른 가수는 누구일까요?",
+   "answer": "나훈아",
+   "accepted": [],
+   "hint": "\"테스형\"도 이분 노래예요"
+  },
+  {
+   "category": "MUSIC",
+   "question": "\"목포의 눈물\"을 부른 가수는 누구일까요?",
+   "answer": "이난영",
+   "accepted": [],
+   "hint": "목포 출신 여자 가수예요"
+  },
+  {
+   "category": "MUSIC",
+   "question": "\"섬마을 선생님\"을 부른 가수는 누구일까요?",
+   "answer": "이미자",
+   "accepted": [],
+   "hint": "\"동백 아가씨\"도 이분 노래예요"
+  },
+  {
+   "category": "MUSIC",
+   "question": "\"비 내리는 영동교\"를 부른 가수는 누구일까요?",
+   "answer": "주현미",
+   "accepted": [],
+   "hint": "약사 출신 가수예요"
+  },
+  {
+   "category": "MUSIC",
+   "question": "\"아빠의 청춘\"을 부른 가수는 누구일까요?",
+   "answer": "오기택",
+   "accepted": [],
+   "hint": "성이 오씨예요"
+  },
+  {
+   "category": "MUSIC",
+   "question": "\"소양강 처녀\"를 부른 가수는 누구일까요?",
+   "answer": "김태희",
+   "accepted": [],
+   "hint": "성이 김씨인 여자 가수예요"
+  },
+  {
+   "category": "MUSIC",
+   "question": "\"홍도야 우지 마라\"를 부른 가수는 누구일까요?",
+   "answer": "김영춘",
+   "accepted": [],
+   "hint": "성이 김씨예요"
+  },
+  {
+   "category": "FOOD",
+   "question": "복날에 많이 먹는, 어린 닭에 인삼과 찹쌀을 넣고 끓인 음식은 무엇일까요?",
+   "answer": "삼계탕",
+   "accepted": [
+    "계삼탕"
+   ],
+   "hint": "\"삼\"으로 시작해요"
+  },
+  {
+   "category": "FOOD",
+   "question": "김장할 때 배춧잎 사이사이에 넣는 양념을 무엇이라고 할까요?",
+   "answer": "김칫소",
+   "accepted": [
+    "김치소",
+    "김장속",
+    "배추속"
+   ],
+   "hint": "\"김치\"로 시작해요"
+  },
+  {
+   "category": "FOOD",
+   "question": "밀가루 반죽에 팥소를 넣고 물고기 모양 틀에 구운 겨울 간식은 무엇일까요?",
+   "answer": "붕어빵",
+   "accepted": [
+    "잉어빵"
+   ],
+   "hint": "물고기 이름이 들어가요"
+  },
+  {
+   "category": "FOOD",
+   "question": "밥알을 엿기름물에 삭혀 만든 달콤한 전통 음료는 무엇일까요?",
+   "answer": "식혜",
+   "accepted": [
+    "감주"
+   ],
+   "hint": "밥알이 동동 떠요"
+  },
+  {
+   "category": "FOOD",
+   "question": "생강과 계피를 달인 물에 곶감을 넣어 먹는 전통 음료는 무엇일까요?",
+   "answer": "수정과",
+   "accepted": [],
+   "hint": "\"수\"로 시작해요"
+  },
+  {
+   "category": "FOOD",
+   "question": "평양과 함흥이 유명한, 차가운 육수에 메밀국수 등을 말아 먹는 음식은 무엇일까요?",
+   "answer": "냉면",
+   "accepted": [
+    "평양냉면",
+    "함흥냉면",
+    "물냉면"
+   ],
+   "hint": "차가울 \"냉\"자가 들어가요"
+  },
+  {
+   "category": "FOOD",
+   "question": "가래떡을 고추장 양념에 볶거나 끓인 음식은 무엇일까요?",
+   "answer": "떡볶이",
+   "accepted": [],
+   "hint": "\"떡\"으로 시작해요"
+  },
+  {
+   "category": "FOOD",
+   "question": "콩을 갈아 만든 차가운 국물에 국수를 말아 먹는 여름 음식은 무엇일까요?",
+   "answer": "콩국수",
+   "accepted": [],
+   "hint": "\"콩\"으로 시작해요"
+  },
+  {
+   "category": "FOOD",
+   "question": "정월 대보름에 다섯 가지 곡식을 섞어 지어 먹는 밥은 무엇일까요?",
+   "answer": "오곡밥",
+   "accepted": [
+    "잡곡밥"
+   ],
+   "hint": "숫자 다섯이 들어가요"
+  },
+  {
+   "category": "FOOD",
+   "question": "통영을 대표하는, 밥만 만 김밥을 오징어무침·석박지와 따로 먹는 음식은 무엇일까요?",
+   "answer": "충무김밥",
+   "accepted": [],
+   "hint": "통영의 옛 이름이 들어가요"
+  },
+  {
+   "category": "FOOD",
+   "question": "안동을 대표하는, 닭고기와 채소·당면을 간장 양념에 졸인 요리는 무엇일까요?",
+   "answer": "안동찜닭",
+   "accepted": [
+    "찜닭"
+   ],
+   "hint": "\"찜\"이 들어가요"
+  },
+  {
+   "category": "FOOD",
+   "question": "생일날 아침에 끓여 먹는, 바다 해초로 만든 국은 무엇일까요?",
+   "answer": "미역국",
+   "accepted": [],
+   "hint": "아기를 낳은 뒤에도 먹어요"
+  },
+  {
+   "category": "FOOD",
+   "question": "곱게 간 얼음 위에 삶은 팥을 얹어 먹는 여름 간식은 무엇일까요?",
+   "answer": "팥빙수",
+   "accepted": [
+    "빙수"
+   ],
+   "hint": "\"팥\"으로 시작해요"
+  },
+  {
+   "category": "FOOD",
+   "question": "무를 네모나게 썰어 담근 김치는 무엇일까요?",
+   "answer": "깍두기",
+   "accepted": [],
+   "hint": "\"깍\"으로 시작해요"
+  },
+  {
+   "category": "FOOD",
+   "question": "쌀로 빚은, 하얗고 탁한 우리나라 전통 술은 무엇일까요?",
+   "answer": "막걸리",
+   "accepted": [
+    "탁주",
+    "농주"
+   ],
+   "hint": "막 걸러 낸 술이에요"
+  },
+  {
+   "category": "TRAVEL",
+   "question": "남한에서 가장 긴 강은 무엇일까요?",
+   "answer": "낙동강",
+   "accepted": [],
+   "hint": "부산 앞바다로 흘러가요"
+  },
+  {
+   "category": "TRAVEL",
+   "question": "흔들바위와 울산바위로 유명한 강원도의 산은 무엇일까요?",
+   "answer": "설악산",
+   "accepted": [],
+   "hint": "\"설\"로 시작해요"
+  },
+  {
+   "category": "TRAVEL",
+   "question": "서울 종로에 있는, 조선을 세우고 가장 먼저 지은 으뜸 궁궐은 무엇일까요?",
+   "answer": "경복궁",
+   "accepted": [],
+   "hint": "광화문이 정문이에요"
+  },
+  {
+   "category": "TRAVEL",
+   "question": "봄마다 벚꽃 군항제가 열리는 경상남도의 지역은 어디일까요?",
+   "answer": "진해",
+   "accepted": [
+    "진해구",
+    "창원 진해",
+    "창원"
+   ],
+   "hint": "해군 도시로 유명해요"
+  },
+  {
+   "category": "TRAVEL",
+   "question": "여름마다 머드 축제가 열리는 충청남도의 도시는 어디일까요?",
+   "answer": "보령",
+   "accepted": [
+    "보령시",
+    "대천"
+   ],
+   "hint": "충청남도 서해안의 도시예요"
+  },
+  {
+   "category": "TRAVEL",
+   "question": "정조가 쌓은 화성 성곽이 있는 경기도의 도시는 어디일까요?",
+   "answer": "수원",
+   "accepted": [
+    "수원시"
+   ],
+   "hint": "갈비로도 유명해요"
+  },
+  {
+   "category": "TRAVEL",
+   "question": "1967년에 우리나라 첫 국립공원으로 지정된 산은 무엇일까요?",
+   "answer": "지리산",
+   "accepted": [],
+   "hint": "전라도와 경상도에 걸쳐 있어요"
+  },
+  {
+   "category": "TRAVEL",
+   "question": "봄마다 매화 축제가 열리는, 섬진강을 낀 전라남도의 도시는 어디일까요?",
+   "answer": "광양",
+   "accepted": [
+    "광양시"
+   ],
+   "hint": "제철소로도 유명해요"
+  },
+  {
+   "category": "TRAVEL",
+   "question": "대나무 숲인 죽녹원으로 유명한 전라남도의 고장은 어디일까요?",
+   "answer": "담양",
+   "accepted": [
+    "담양군"
+   ],
+   "hint": "떡갈비도 유명해요"
+  },
+  {
+   "category": "TRAVEL",
+   "question": "한옥마을과 비빔밥으로 유명한 전라북도의 도시는 어디일까요?",
+   "answer": "전주",
+   "accepted": [
+    "전주시"
+   ],
+   "hint": "\"전\"으로 시작해요"
+  },
+  {
+   "category": "TRAVEL",
+   "question": "강릉에 있는, 해돋이와 바닷가 기차역으로 유명한 곳은 어디일까요?",
+   "answer": "정동진",
+   "accepted": [],
+   "hint": "서울 광화문에서 정동쪽이라는 뜻이에요"
+  },
+  {
+   "category": "TRAVEL",
+   "question": "설악산 아래 동해안 도시로, 아바이마을과 오징어순대로 유명한 곳은 어디일까요?",
+   "answer": "속초",
+   "accepted": [
+    "속초시"
+   ],
+   "hint": "\"속\"으로 시작해요"
+  },
+  {
+   "category": "TRAVEL",
+   "question": "백제의 마지막 도읍으로, 낙화암이 있는 충청남도의 고장은 어디일까요?",
+   "answer": "부여",
+   "accepted": [
+    "부여군"
+   ],
+   "hint": "\"부\"로 시작해요"
+  },
+  {
+   "category": "TRAVEL",
+   "question": "고려의 도읍이었고 지금은 북한에 있는, 인삼으로 유명한 도시는 어디일까요?",
+   "answer": "개성",
+   "accepted": [],
+   "hint": "\"개\"로 시작해요"
+  },
+  {
+   "category": "TRAVEL",
+   "question": "우리나라에서 가장 큰 섬은 어디일까요?",
+   "answer": "제주도",
+   "accepted": [
+    "제주"
+   ],
+   "hint": "한라산이 있어요"
+  },
+  {
+   "category": "PROVERB",
+   "question": "속담 \"가는 말이 고와야 ○○\"에서 뒷부분은 무엇일까요?",
+   "answer": "오는 말이 곱다",
+   "accepted": [
+    "오는 말이 곱",
+    "오는 말이 고와"
+   ],
+   "hint": "\"오는 말\"로 시작해요"
+  },
+  {
+   "category": "PROVERB",
+   "question": "속담 \"낮말은 새가 듣고 ○○\"에서 뒷부분은 무엇일까요?",
+   "answer": "밤말은 쥐가 듣는다",
+   "accepted": [
+    "밤말은 쥐가"
+   ],
+   "hint": "밤에 다니는 작은 동물이 나와요"
+  },
+  {
+   "category": "PROVERB",
+   "question": "속담 \"소 잃고 ○○\"에서 뒷부분은 무엇일까요?",
+   "answer": "외양간 고친다",
+   "accepted": [
+    "외양간 고"
+   ],
+   "hint": "소가 사는 곳이 나와요"
+  },
+  {
+   "category": "PROVERB",
+   "question": "속담 \"원숭이도 ○○\"에서 뒷부분은 무엇일까요?",
+   "answer": "나무에서 떨어진다",
+   "accepted": [
+    "나무에서 떨어"
+   ],
+   "hint": "원숭이가 사는 곳에서 생기는 일이에요"
+  },
+  {
+   "category": "PROVERB",
+   "question": "속담 \"세 살 버릇 ○○\"에서 뒷부분은 무엇일까요?",
+   "answer": "여든까지 간다",
+   "accepted": [
+    "여든까지"
+   ],
+   "hint": "나이가 나와요"
+  },
+  {
+   "category": "PROVERB",
+   "question": "속담 \"백지장도 ○○\"에서 뒷부분은 무엇일까요?",
+   "answer": "맞들면 낫다",
+   "accepted": [
+    "맞들면"
+   ],
+   "hint": "함께 들면 어떻다는 말이에요"
+  },
+  {
+   "category": "PROVERB",
+   "question": "속담 \"등잔 밑이 ○○\"에서 뒷부분은 무엇일까요?",
+   "answer": "어둡다",
+   "accepted": [
+    "어둡",
+    "어두워"
+   ],
+   "hint": "밝다의 반대예요"
+  },
+  {
+   "category": "PROVERB",
+   "question": "속담 \"하늘이 무너져도 ○○\"에서 뒷부분은 무엇일까요?",
+   "answer": "솟아날 구멍이 있다",
+   "accepted": [
+    "솟아날 구멍"
+   ],
+   "hint": "\"솟아날\"이 들어가요"
+  },
+  {
+   "category": "PROVERB",
+   "question": "속담 \"티끌 모아 ○○\"에서 뒷부분은 무엇일까요?",
+   "answer": "태산",
+   "accepted": [],
+   "hint": "아주 큰 산이에요"
+  },
+  {
+   "category": "PROVERB",
+   "question": "속담 \"고래 싸움에 ○○\"에서 뒷부분은 무엇일까요?",
+   "answer": "새우 등 터진다",
+   "accepted": [
+    "새우 등"
+   ],
+   "hint": "작은 바다 생물이 나와요"
+  },
+  {
+   "category": "PROVERB",
+   "question": "속담 \"서당 개 삼 년이면 ○○\"에서 뒷부분은 무엇일까요?",
+   "answer": "풍월을 읊는다",
+   "accepted": [
+    "풍월"
+   ],
+   "hint": "시를 짓고 노래한다는 뜻의 말이 들어가요"
+  },
+  {
+   "category": "PROVERB",
+   "question": "속담 \"금강산도 ○○\"에서 뒷부분은 무엇일까요?",
+   "answer": "식후경",
+   "accepted": [],
+   "hint": "밥을 먹은 뒤라는 뜻이에요"
+  },
+  {
+   "category": "PROVERB",
+   "question": "속담 \"발 없는 말이 ○○\"에서 뒷부분은 무엇일까요?",
+   "answer": "천 리 간다",
+   "accepted": [
+    "천리 간다",
+    "천 리"
+   ],
+   "hint": "아주 먼 거리를 말해요"
+  },
+  {
+   "category": "PROVERB",
+   "question": "속담 \"콩 심은 데 콩 나고 ○○\"에서 뒷부분은 무엇일까요?",
+   "answer": "팥 심은 데 팥 난다",
+   "accepted": [
+    "팥 심은 데 팥"
+   ],
+   "hint": "붉은 곡식이 나와요"
+  },
+  {
+   "category": "PROVERB",
+   "question": "속담 \"우물을 파도 ○○\"에서 뒷부분은 무엇일까요?",
+   "answer": "한 우물을 파라",
+   "accepted": [
+    "한 우물"
+   ],
+   "hint": "숫자 하나가 들어가요"
+  },
+  {
+   "category": "SEASON",
+   "question": "음력 1월 1일, 떡국을 먹고 세배를 하는 명절은 무엇일까요?",
+   "answer": "설날",
+   "accepted": [
+    "구정",
+    "설"
+   ],
+   "hint": "새해 첫날이에요"
+  },
+  {
+   "category": "SEASON",
+   "question": "음력 8월 15일, 송편을 빚고 성묘하는 명절은 무엇일까요?",
+   "answer": "추석",
+   "accepted": [
+    "한가위",
+    "중추절"
+   ],
+   "hint": "가을에 오는 큰 명절이에요"
+  },
+  {
+   "category": "SEASON",
+   "question": "음력 1월 15일, 부럼을 깨고 오곡밥을 먹는 날은 무엇일까요?",
+   "answer": "정월 대보름",
+   "accepted": [
+    "대보름",
+    "보름"
+   ],
+   "hint": "달과 관련된 날이에요"
+  },
+  {
+   "category": "SEASON",
+   "question": "음력 5월 5일, 창포물에 머리를 감고 그네를 뛰는 명절은 무엇일까요?",
+   "answer": "단오",
+   "accepted": [
+    "단옷날",
+    "수릿날"
+   ],
+   "hint": "\"단\"으로 시작해요"
+  },
+  {
+   "category": "SEASON",
+   "question": "일 년 중 밤이 가장 긴 날로, 팥죽을 먹는 절기는 무엇일까요?",
+   "answer": "동지",
+   "accepted": [
+    "동짓날"
+   ],
+   "hint": "겨울 \"동\"자가 들어가요"
+  },
+  {
+   "category": "SEASON",
+   "question": "일 년 중 낮이 가장 긴 절기는 무엇일까요?",
+   "answer": "하지",
+   "accepted": [],
+   "hint": "여름 \"하\"자가 들어가요"
+  },
+  {
+   "category": "SEASON",
+   "question": "추석 전에 조상 산소의 풀을 베어 정리하는 일을 무엇이라고 할까요?",
+   "answer": "벌초",
+   "accepted": [
+    "금초"
+   ],
+   "hint": "\"벌\"로 시작해요"
+  },
+  {
+   "category": "SEASON",
+   "question": "설날 어른께 세배를 드리고 받는 돈을 무엇이라고 할까요?",
+   "answer": "세뱃돈",
+   "accepted": [
+    "세배돈"
+   ],
+   "hint": "\"세배\"가 들어가요"
+  },
+  {
+   "category": "SEASON",
+   "question": "한 해의 마지막 날을 부르는 옛말은 무엇일까요?",
+   "answer": "섣달그믐",
+   "accepted": [
+    "그믐",
+    "제야"
+   ],
+   "hint": "\"섣달\"로 시작해요"
+  },
+  {
+   "category": "SEASON",
+   "question": "봄이 시작된다는 뜻으로, 24절기 중 첫 번째 절기는 무엇일까요?",
+   "answer": "입춘",
+   "accepted": [],
+   "hint": "대문에 \"○○대길\"을 붙여요"
+  },
+  {
+   "category": "SEASON",
+   "question": "개구리가 겨울잠에서 깨어난다는 절기는 무엇일까요?",
+   "answer": "경칩",
+   "accepted": [],
+   "hint": "\"경\"으로 시작해요"
+  },
+  {
+   "category": "SEASON",
+   "question": "추석 밤에 여럿이 손을 잡고 둥글게 돌며 노래하는 놀이는 무엇일까요?",
+   "answer": "강강술래",
+   "accepted": [
+    "강강수월래"
+   ],
+   "hint": "\"강강\"으로 시작해요"
+  },
+  {
+   "category": "SEASON",
+   "question": "설날 무렵 긴 널판 양 끝에서 번갈아 뛰어오르는 놀이는 무엇일까요?",
+   "answer": "널뛰기",
+   "accepted": [
+    "널뛰"
+   ],
+   "hint": "\"널\"로 시작해요"
+  },
+  {
+   "category": "SEASON",
+   "question": "정월 대보름에 논두렁 밭두렁에 불을 놓으며 하던 놀이는 무엇일까요?",
+   "answer": "쥐불놀이",
+   "accepted": [
+    "쥐불"
+   ],
+   "hint": "작은 동물 이름이 들어가요"
+  },
+  {
+   "category": "SEASON",
+   "question": "여름 삼복 가운데 가장 마지막 날은 무엇일까요?",
+   "answer": "말복",
+   "accepted": [],
+   "hint": "\"끝\"이라는 뜻의 글자가 들어가요"
+  }
+ ]
+}

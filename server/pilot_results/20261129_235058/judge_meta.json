@@ -1,0 +1,8 @@
+{
+  "judges": [
+    "claude-sonnet-5-5",
+    "gemini-3.8-flash"
+  ],
+  "include_repeat2": false,
+  "judge_cost_usd": 2.0225
+}

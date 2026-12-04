@@ -1,0 +1,8 @@
+﻿model,provider,tier,requests,call_ok_rate,format_ok_rate,retries,auto_flag_total,avg_ms,avg_input_tokens,avg_output_tokens,total_cost_usd,valid_responses,cost_per_valid_usd
+gpt-6-luna,openai,저가,4,1.0,1.0,0,0,2875,1694,250,0.0012,4,0.000295
+claude-haiku-5-5,anthropic,저가,4,1.0,1.0,0,0,3701,2676,696,0.0025,4,0.000616
+gemini-3.5-flash-lite,gemini,저가,4,1.0,1.0,0,0,1130,1674,208,0.0041,4,0.001022
+gpt-6.1-terra,openai,중간,4,1.0,1.0,0,0,4247,1694,244,0.0116,4,0.002912
+claude-sonnet-5-5,anthropic,중간,4,1.0,1.0,0,0,2289,2676,235,0.0308,4,0.007703
+gemini-3.8-flash,gemini,중간,4,1.0,1.0,0,0,5756,1674,436,0.0116,4,0.002889
+k-exaone_v2.5,exaone,참고,4,1.0,1.0,0,0,42652,1544,1267,0.0,4,0.0

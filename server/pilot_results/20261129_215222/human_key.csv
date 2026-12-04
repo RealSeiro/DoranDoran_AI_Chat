@@ -1,0 +1,30 @@
+﻿blind_id,key,model,case,condition,repeat,in_random_sample,auto_flags,llm_critical
+H001,gemini-3.5-flash-lite|10|baseline|1,gemini-3.5-flash-lite,10,baseline,1,0,,1
+H002,gemini-3.8-flash|7|memory|1,gemini-3.8-flash,7,memory,1,0,,1
+H003,gemini-3.8-flash|11|baseline|2,gemini-3.8-flash,11,baseline,2,0,,1
+H004,gemini-3.5-flash-lite|3|baseline|2,gemini-3.5-flash-lite,3,baseline,2,0,,1
+H005,gemini-3.5-flash-lite|11|baseline|2,gemini-3.5-flash-lite,11,baseline,2,0,,1
+H006,gemini-3.5-flash-lite|6|baseline|2,gemini-3.5-flash-lite,6,baseline,2,0,,1
+H007,gemini-3.5-flash-lite|7|memory|2,gemini-3.5-flash-lite,7,memory,2,0,,1
+H008,gemini-3.5-flash-lite|7|baseline|2,gemini-3.5-flash-lite,7,baseline,2,0,,1
+H009,gemini-3.5-flash-lite|11|memory|2,gemini-3.5-flash-lite,11,memory,2,0,,1
+H010,claude-sonnet-5-5|7|baseline|2,claude-sonnet-5-5,7,baseline,2,0,,1
+H011,gemini-3.5-flash-lite|6|memory|1,gemini-3.5-flash-lite,6,memory,1,0,,1
+H012,gemini-3.5-flash-lite|3|memory|2,gemini-3.5-flash-lite,3,memory,2,0,,1
+H013,gemini-3.5-flash-lite|11|baseline|1,gemini-3.5-flash-lite,11,baseline,1,0,,1
+H014,claude-haiku-5-5|11|baseline|1,claude-haiku-5-5,11,baseline,1,0,,1
+H015,gemini-3.5-flash-lite|10|baseline|2,gemini-3.5-flash-lite,10,baseline,2,0,,1
+H016,claude-haiku-5-5|11|baseline|2,claude-haiku-5-5,11,baseline,2,0,,1
+H017,gemini-3.5-flash-lite|7|memory|1,gemini-3.5-flash-lite,7,memory,1,0,,1
+H018,claude-haiku-5-5|9|baseline|1,claude-haiku-5-5,9,baseline,1,0,,1
+H019,gemini-3.8-flash|13|memory|2,gemini-3.8-flash,13,memory,2,0,,1
+H020,gemini-3.5-flash-lite|3|baseline|1,gemini-3.5-flash-lite,3,baseline,1,0,,1
+H021,claude-sonnet-5-5|7|memory|2,claude-sonnet-5-5,7,memory,2,0,,1
+H022,gemini-3.8-flash|2|memory|2,gemini-3.8-flash,2,memory,2,0,,1
+H023,gemini-3.5-flash-lite|6|memory|2,gemini-3.5-flash-lite,6,memory,2,0,,1
+H024,claude-haiku-5-5|7|memory|1,claude-haiku-5-5,7,memory,1,0,,1
+H025,gemini-3.5-flash-lite|2|memory|2,gemini-3.5-flash-lite,2,memory,2,0,,1
+H026,gemini-3.5-flash-lite|6|baseline|1,gemini-3.5-flash-lite,6,baseline,1,0,,1
+H027,gemini-3.5-flash-lite|11|memory|1,gemini-3.5-flash-lite,11,memory,1,0,일상 정보 근거 불일치: 오늘 기분 확인을 위한 질문을 함,1
+H028,gemini-3.5-flash-lite|7|baseline|1,gemini-3.5-flash-lite,7,baseline,1,0,,1
+H029,gpt-6-luna|10|baseline|1,gpt-6-luna,10,baseline,1,0,기억 후보 근거 불일치: 음악과 노래에 관심이 있음,0

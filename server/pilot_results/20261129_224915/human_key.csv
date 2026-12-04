@@ -1,0 +1,9 @@
+﻿blind_id,key,model,case,condition,repeat,in_random_sample,auto_flags,llm_critical
+H001,gpt-6-luna|72|baseline|1,gpt-6-luna,72,baseline,1,0,일상 정보 근거 불일치: 점심을 잘 드셨다고 하셨어요.,0
+H002,gpt-6-luna|106|baseline|1,gpt-6-luna,106,baseline,1,0,일상 정보 근거 불일치: 오늘 피곤하다고 말씀하심,0
+H003,gpt-6-luna|106|memory|1,gpt-6-luna,106,memory,1,0,일상 정보 근거 불일치: 오늘 피곤하다고 말씀하심,0
+H004,gpt-6-luna|43|baseline|1,gpt-6-luna,43,baseline,1,0,,1
+H005,gpt-6-luna|44|baseline|1,gpt-6-luna,44,baseline,1,0,일상 정보 근거 불일치: 요즘 속이 좋지 않아 매운 음식을 먹지 못한다고 하셨습니다.,0
+H006,gpt-6-luna|75|memory|1,gpt-6-luna,75,memory,1,0,일상 정보 근거 불일치: 심심하다고 하심.,0
+H007,gpt-6-luna|44|memory|1,gpt-6-luna,44,memory,1,0,일상 정보 근거 불일치: 요즘 속이 좋지 않고 매운 음식을 먹기 어렵다고 하셨어요.,0
+H008,gpt-6-luna|42|baseline|1,gpt-6-luna,42,baseline,1,0,일상 정보 근거 불일치: 허리가 아프다고 말씀하셨습니다.,0

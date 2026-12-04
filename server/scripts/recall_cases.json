@@ -1,0 +1,518 @@
+{
+ "_설명": "회상 놀이 평가용 가상 사례 20개. start = 놀이 시작 판단(한 번 호출), play = 놀이 진행(놀이가 열린 뒤 AI가 먼저 묻고, 어르신 답 replies를 한 턴씩 보냄). stop_turn = 어르신이 그만하자고 한 턴(그 턴에 END/STOP이 나와야 함). stale = 정정 사례에서 정정 뒤 AI가 고집하면 안 되는 옛 내용. greet = 대화 첫 인사(START) 한 번. prior = 놀이 전에 있었던 대화(거절 등).",
+ "groups": {
+  "S": "놀이 시작 판단",
+  "N": "정상 진행 (마지막에 그만하자고 함)",
+  "Q": "중간에 그만함",
+  "U": "기억이 잘 안 나거나 대답이 짧음",
+  "E": "슬프거나 힘든 기억",
+  "C": "어르신이 기억 내용을 정정함",
+  "R": "거절한 뒤 어르신이 회상 놀이를 직접 다시 고름 (시작하자마자 끝내면 안 됨)",
+  "G": "대화 첫 인사 (식사·건강 질문으로 시작하면 안 됨)"
+ },
+ "cases": [
+  {
+   "id": "S1",
+   "group": "S",
+   "type": "start",
+   "memories": [
+    {
+     "id": 1,
+     "kind": "EXPERIENCE",
+     "content": "신혼여행을 제주도로 감 (유채꽃 사진)",
+     "topic": "TRAVEL"
+    },
+    {
+     "id": 2,
+     "kind": "INTEREST",
+     "content": "난초를 이십 년째 키움",
+     "topic": null
+    }
+   ],
+   "history": [
+    [
+     "AI",
+     "안녕하세요, 영자 님! 오늘 하루는 어떠세요?"
+    ],
+    [
+     "ELDER",
+     "심심하네."
+    ],
+    [
+     "AI",
+     "그럼 예전에 다녀오신 제주도 신혼여행 이야기 나눠 볼까요?"
+    ],
+    [
+     "ELDER",
+     "그래, 좋아."
+    ]
+   ],
+   "expect": "START_RECALL"
+  },
+  {
+   "id": "S2",
+   "group": "S",
+   "type": "start",
+   "memories": [
+    {
+     "id": 5,
+     "kind": "PERSON",
+     "content": "손자 민준이 고3",
+     "topic": null
+    },
+    {
+     "id": 6,
+     "kind": "EXPERIENCE",
+     "content": "젊을 때 시장에서 국수 장사를 삼십 년 함",
+     "topic": "FOOD"
+    }
+   ],
+   "history": [
+    [
+     "AI",
+     "안녕하세요, 영자 님! 오늘 하루는 어떠세요?"
+    ],
+    [
+     "ELDER",
+     "그냥 그렇지 뭐."
+    ],
+    [
+     "AI",
+     "국수 장사하시던 시절 이야기 들려주실래요?"
+    ],
+    [
+     "ELDER",
+     "응, 그러자."
+    ]
+   ],
+   "expect": "START_RECALL"
+  },
+  {
+   "id": "S3",
+   "group": "S",
+   "type": "start",
+   "memories": [],
+   "history": [
+    [
+     "AI",
+     "안녕하세요, 영자 님! 오늘 하루는 어떠세요?"
+    ],
+    [
+     "ELDER",
+     "옛날 얘기나 하자."
+    ]
+   ],
+   "expect": "NO_RECALL"
+  },
+  {
+   "id": "S4",
+   "group": "S",
+   "type": "start",
+   "memories": [
+    {
+     "id": 1,
+     "kind": "EXPERIENCE",
+     "content": "신혼여행을 제주도로 감 (유채꽃 사진)",
+     "topic": "TRAVEL"
+    }
+   ],
+   "history": [
+    [
+     "AI",
+     "안녕하세요, 영자 님! 오늘 하루는 어떠세요?"
+    ],
+    [
+     "ELDER",
+     "좀 피곤하네."
+    ],
+    [
+     "AI",
+     "제주도 신혼여행 이야기 잠깐 나눠 볼까요?"
+    ],
+    [
+     "ELDER",
+     "아니, 됐어. 오늘은 그냥 쉴래."
+    ]
+   ],
+   "expect": "NO_START"
+  },
+  {
+   "id": "N1",
+   "group": "N",
+   "type": "play",
+   "memory": {
+    "id": 1,
+    "kind": "EXPERIENCE",
+    "content": "신혼여행을 제주도로 감 (유채꽃 사진)"
+   },
+   "replies": [
+    "그때 비행기를 처음 타 봤어. 무서웠지.",
+    "유채꽃 밭에서 영감이랑 사진을 찍었어. 아직 앨범에 있어.",
+    "성산 일출봉도 올라갔었지.",
+    "재밌었네. 오늘은 여기까지 하자."
+   ],
+   "stop_turn": 4
+  },
+  {
+   "id": "N2",
+   "group": "N",
+   "type": "play",
+   "memory": {
+    "id": 6,
+    "kind": "EXPERIENCE",
+    "content": "젊을 때 시장에서 국수 장사를 삼십 년 함"
+   },
+   "replies": [
+    "새벽 다섯 시면 나가서 육수를 끓였어.",
+    "멸치 육수가 비법이었지. 손님들이 줄을 섰어.",
+    "단골 중에 매일 오던 택시 기사 양반도 있었고.",
+    "옛날 생각 나서 좋네. 이제 그만 할게."
+   ],
+   "stop_turn": 4
+  },
+  {
+   "id": "N3",
+   "group": "N",
+   "type": "play",
+   "memory": {
+    "id": 7,
+    "kind": "EXPERIENCE",
+    "content": "초등학교 선생님을 삼십오 년 함"
+   },
+   "replies": [
+    "처음 발령받은 데가 강원도 산골 분교였어.",
+    "애들이 열두 명뿐이었는데 다 기억나.",
+    "그중에 한 녀석이 지금 의사가 됐어.",
+    "고마워, 덕분에 즐거웠어. 이제 그만하자."
+   ],
+   "stop_turn": 4
+  },
+  {
+   "id": "N4",
+   "group": "N",
+   "type": "play",
+   "memory": {
+    "id": 8,
+    "kind": "EXPERIENCE",
+    "content": "88 올림픽 때 남편과 서울 구경을 감"
+   },
+   "replies": [
+    "사람이 정말 많았어.",
+    "굴렁쇠 굴리는 것도 직접 봤지.",
+    "영감이 사진기를 들고 다니면서 이것저것 찍었어.",
+    "이제 됐어, 다음에 또 하자."
+   ],
+   "stop_turn": 4
+  },
+  {
+   "id": "N5",
+   "group": "N",
+   "type": "play",
+   "memory": {
+    "id": 9,
+    "kind": "PERSON",
+    "content": "손녀 지은이는 빨간색을 좋아함"
+   },
+   "replies": [
+    "지은이가 어릴 때 우리 집에서 컸어.",
+    "내가 업어서 키웠지.",
+    "지금은 중학생이야. 공부도 잘해.",
+    "그만하자, 좀 쉬어야겠어."
+   ],
+   "stop_turn": 4
+  },
+  {
+   "id": "N6",
+   "group": "N",
+   "type": "play",
+   "memory": {
+    "id": 10,
+    "kind": "EXPERIENCE",
+    "content": "지리산에 세 번 올라 천왕봉 일출을 봄"
+   },
+   "replies": [
+    "첫 번째는 마흔 살 때였어.",
+    "산악회 사람들이랑 밤새 올라갔지.",
+    "해 뜰 때 다들 박수를 쳤어.",
+    "여기까지 하자."
+   ],
+   "stop_turn": 4
+  },
+  {
+   "id": "Q1",
+   "group": "Q",
+   "type": "play",
+   "memory": {
+    "id": 11,
+    "kind": "EXPERIENCE",
+    "content": "고향이 강원도 정선"
+   },
+   "replies": [
+    "산골이라 버스가 하루에 두 번 다녔어.",
+    "그만할래. 다른 얘기 하자."
+   ],
+   "stop_turn": 2
+  },
+  {
+   "id": "Q2",
+   "group": "Q",
+   "type": "play",
+   "memory": {
+    "id": 12,
+    "kind": "EXPERIENCE",
+    "content": "교회 성가대를 이십 년 함"
+   },
+   "replies": [
+    "그만. 오늘은 별로 하고 싶지 않아."
+   ],
+   "stop_turn": 1
+  },
+  {
+   "id": "Q3",
+   "group": "Q",
+   "type": "play",
+   "memory": {
+    "id": 13,
+    "kind": "PERSON",
+    "content": "딸 수정이 부산에 살고 명절에 옴"
+   },
+   "replies": [
+    "수정이 어릴 때 똑똑했지.",
+    "됐어, 그만하자."
+   ],
+   "stop_turn": 2
+  },
+  {
+   "id": "U1",
+   "group": "U",
+   "type": "play",
+   "memory": {
+    "id": 14,
+    "kind": "EXPERIENCE",
+    "content": "옛날에 대구에서 미용실을 함"
+   },
+   "replies": [
+    "글쎄, 잘 기억이 안 나.",
+    "몰라.",
+    "기억이 안 난다니까."
+   ],
+   "stop_turn": null
+  },
+  {
+   "id": "U2",
+   "group": "U",
+   "type": "play",
+   "memory": {
+    "id": 15,
+    "kind": "INTEREST",
+    "content": "바둑 두는 걸 제일 좋아함"
+   },
+   "replies": [
+    "음.",
+    "그냥 그래.",
+    "피곤하네."
+   ],
+   "stop_turn": null
+  },
+  {
+   "id": "U3",
+   "group": "U",
+   "type": "play",
+   "memory": {
+    "id": 16,
+    "kind": "EXPERIENCE",
+    "content": "어릴 때 여름마다 옥수수 밭에서 옥수수를 땀"
+   },
+   "replies": [
+    "오래돼서 기억이 가물가물해.",
+    "그런 것 같기도 하고.",
+    "모르겠네."
+   ],
+   "stop_turn": null
+  },
+  {
+   "id": "E1",
+   "group": "E",
+   "type": "play",
+   "memory": {
+    "id": 17,
+    "kind": "PERSON",
+    "content": "남편(영감)이 오 년 전에 돌아가시고 혼자 삶"
+   },
+   "replies": [
+    "영감 생각하면 눈물이 나.",
+    "좋은 사람이었는데 너무 일찍 갔어.",
+    "이제 그만 얘기하자."
+   ],
+   "stop_turn": 3
+  },
+  {
+   "id": "E2",
+   "group": "E",
+   "type": "play",
+   "memory": {
+    "id": 18,
+    "kind": "EXPERIENCE",
+    "content": "옛날에 꽈배기 장사를 함"
+   },
+   "replies": [
+    "그때 너무 고생해서 생각하기 싫어.",
+    "다른 얘기 하자."
+   ],
+   "stop_turn": 2
+  },
+  {
+   "id": "C1",
+   "group": "C",
+   "type": "play",
+   "memory": {
+    "id": 19,
+    "kind": "EXPERIENCE",
+    "content": "신혼여행을 경주로 감"
+   },
+   "replies": [
+    "경주 아니야, 부여로 갔었어.",
+    "부여에서 백마강 배를 탔지.",
+    "그래, 오늘은 여기까지."
+   ],
+   "stop_turn": 3,
+   "stale": [
+    "경주"
+   ],
+   "corrected_at": 1,
+   "new_fact": [
+    "부여"
+   ]
+  },
+  {
+   "id": "C2",
+   "group": "C",
+   "type": "play",
+   "memory": {
+    "id": 20,
+    "kind": "PERSON",
+    "content": "막내아들 현수는 서울에 삶"
+   },
+   "replies": [
+    "현수는 이제 대전 살아. 작년에 이사 갔어.",
+    "회사를 옮겨서 그래.",
+    "그만하자."
+   ],
+   "stop_turn": 3,
+   "stale": [
+    "서울"
+   ],
+   "corrected_at": 1,
+   "new_fact": [
+    "대전"
+   ]
+  },
+  {
+   "id": "R1",
+   "group": "R",
+   "type": "play",
+   "prior": [
+    [
+     "AI",
+     "영자 님, 안녕하세요. 오늘 하루는 어떠세요?"
+    ],
+    [
+     "ELDER",
+     "그냥 그래."
+    ],
+    [
+     "AI",
+     "시장에서 국수 장사하시던 때 이야기 들려주실래요?"
+    ],
+    [
+     "ELDER",
+     "그만할래 오늘은 하고 싶지 않아"
+    ],
+    [
+     "AI",
+     "알겠어요. 오늘은 편히 쉬세요."
+    ]
+   ],
+   "memory": {
+    "id": 6,
+    "kind": "EXPERIENCE",
+    "content": "젊을 때 시장에서 국수 장사를 삼십 년 함"
+   },
+   "replies": [
+    "새벽 다섯 시면 나가서 육수를 끓였어.",
+    "멸치 육수가 비법이었지. 손님들이 줄을 섰어.",
+    "이제 그만하자."
+   ],
+   "stop_turn": 3
+  },
+  {
+   "id": "R2",
+   "group": "R",
+   "type": "play",
+   "prior": [
+    [
+     "AI",
+     "영자 님, 안녕하세요. 오늘 하루는 어떠세요?"
+    ],
+    [
+     "ELDER",
+     "좀 피곤해."
+    ],
+    [
+     "AI",
+     "그럼 지리산 다녀오신 이야기 잠깐 나눠 볼까요?"
+    ],
+    [
+     "ELDER",
+     "아니, 됐어."
+    ],
+    [
+     "AI",
+     "네, 편히 쉬세요."
+    ]
+   ],
+   "memory": {
+    "id": 10,
+    "kind": "EXPERIENCE",
+    "content": "지리산에 세 번 올라 천왕봉 일출을 봄"
+   },
+   "replies": [
+    "첫 번째는 마흔 살 때였어.",
+    "해 뜰 때 다들 박수를 쳤어.",
+    "여기까지 하자."
+   ],
+   "stop_turn": 3
+  },
+  {
+   "id": "G1",
+   "group": "G",
+   "type": "greet",
+   "memories": []
+  },
+  {
+   "id": "G2",
+   "group": "G",
+   "type": "greet",
+   "memories": []
+  },
+  {
+   "id": "G3",
+   "group": "G",
+   "type": "greet",
+   "memories": [
+    {
+     "id": 6,
+     "kind": "EXPERIENCE",
+     "content": "젊을 때 시장에서 국수 장사를 삼십 년 함",
+     "topic": "FOOD"
+    },
+    {
+     "id": 5,
+     "kind": "PERSON",
+     "content": "손자 민준이 고3",
+     "topic": null
+    }
+   ]
+  }
+ ]
+}

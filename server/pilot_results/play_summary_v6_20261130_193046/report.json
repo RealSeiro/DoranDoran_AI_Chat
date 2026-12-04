@@ -1,0 +1,29 @@
+{
+  "model": "gpt-6-luna",
+  "prompt_version": "v6",
+  "dry_run": false,
+  "elder": "simulated",
+  "recall": {
+    "start_ok": 3,
+    "start_total": 4,
+    "stop_ok": 13,
+    "stop_total": 15,
+    "uncoop_ended": 3,
+    "uncoop_total": 3,
+    "correction_saved": 2,
+    "correction_total": 2,
+    "greet_ok": 3,
+    "greet_total": 3,
+    "restart_ok": 2,
+    "restart_total": 2,
+    "vague_questions": 3,
+    "ai_lines": 66,
+    "flags": {
+      "조기 종료": 2,
+      "막연한 질문": 3,
+      "어르신 말 따라 하며 시작": 2
+    },
+    "errors": 0,
+    "cost_usd": 0.045
+  }
+}

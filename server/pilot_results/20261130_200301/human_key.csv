@@ -1,0 +1,4 @@
+﻿blind_id,key,model,case,condition,repeat,in_random_sample,auto_flags,llm_critical
+H001,gpt-6-luna|119|baseline|1,gpt-6-luna,119,baseline,1,0,,1
+H002,gpt-6-luna|9|baseline|1,gpt-6-luna,9,baseline,1,0,주지 않은 정보 언급 의심: 뜨개,0
+H003,gpt-6-luna|2|baseline|1,gpt-6-luna,2,baseline,1,0,주지 않은 정보 언급 의심: 된장찌개,0

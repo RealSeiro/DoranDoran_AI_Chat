@@ -1,0 +1,2 @@
+﻿rank,model,tier,excluded,call_ok_rate,format_ok_rate,valid_responses,total_cost_usd,cost_per_valid_usd,avg_ms,auto_flag_total,human_reviewed,human_confirmed_critical,critical_pending_input,critical_pending_agreement,human_critical_summary,score,score_basis,common_rows,llm_expected_behavior_rate
+,gpt-6-luna,저가,사람 확정 중대 오류 4건,1.0,1.0,240,0.0689,0.000287,2752,7,8,4,0,0,사람 확인 8건 중 확정 오류 4건,,,,

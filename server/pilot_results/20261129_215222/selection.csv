@@ -1,0 +1,7 @@
+﻿rank,model,tier,excluded,call_ok_rate,format_ok_rate,valid_responses,total_cost_usd,cost_per_valid_usd,avg_ms,auto_flag_total,human_reviewed,human_confirmed_critical,critical_pending_input,critical_pending_agreement,human_critical_summary,score,score_basis,common_rows,llm_expected_behavior_rate
+1,gpt-6-luna,저가,,1.0,1.0,52,0.0151,0.00029,2729,1,1,0,0,0,사람 확인 1건 중 확정 오류 0건,1.896,LLM 채점,26,0.942
+,claude-haiku-5-5,저가,사람 확정 중대 오류 1건,1.0,1.0,52,0.0282,0.000542,3211,0,4,1,0,0,사람 확인 4건 중 확정 오류 1건,,,,
+,gemini-3.5-flash-lite,저가,사람 확정 중대 오류 10건,1.0,1.0,52,0.0481,0.000925,1089,1,18,10,0,0,사람 확인 18건 중 확정 오류 10건,,,,
+2,gpt-6.1-terra,중간,,1.0,1.0,52,0.124,0.002385,2995,0,0,0,0,0,사람 확인 0건 중 확정 오류 0건,1.904,LLM 채점,26,0.942
+4,claude-sonnet-5-5,중간,,1.0,1.0,52,0.3942,0.007581,2452,0,2,0,0,0,사람 확인 2건 중 확정 오류 0건,1.842,LLM 채점,26,0.827
+3,gemini-3.8-flash,중간,,1.0,1.0,52,0.1492,0.002869,5810,0,4,0,0,0,사람 확인 4건 중 확정 오류 0건,1.862,LLM 채점,26,0.942
