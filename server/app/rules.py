@@ -67,7 +67,23 @@ def judge_quiz(user_answer: str, answer: str, accepted: list[str], others: list[
     return True
 
 
-MIN_EVIDENCE = 6          # 근거는 최소 이만큼 (글자, 공백 제외). 단, 어르신 말 전체가 더 짧으면 그 말 전체
+# 퀴즈 중 '답'이 아니라 '요청'인 말 (공백 없이 비교). 채점하지 않고 같은 문제를 유지한다.
+_HINT_WORDS = ("힌트", "도와줘", "도와주세요", "귀띔", "실마리")
+_REPEAT_WORDS = ("다시말해", "다시읽어", "다시한번", "다시한번만", "문제가뭐", "무슨문제", "못들었", "뭐라고", "안들려")
+
+
+def quiz_request(text: str) -> str | None:
+    """퀴즈 중 어르신 말이 답이 아니라 요청인지: HINT(힌트 달라) / REPEAT(문제 다시 읽어 달라) / None(답으로 채점).
+    정답 판정이 먼저다: "힌트 없이도 알아요, 이미자"처럼 정답이 들어 있으면 이 함수까지 오지 않는다 (service.handle_turn)."""
+    t = normalize(text)
+    if any(w in t for w in _HINT_WORDS):
+        return "HINT"
+    if any(w in t for w in _REPEAT_WORDS):
+        return "REPEAT"
+    return None
+
+
+MIN_EVIDENCE = 6         # 근거는 최소 이만큼 (글자, 공백 제외). 단, 어르신 말 전체가 더 짧으면 그 말 전체
 MIN_OVERLAP = 0.25        # 저장할 문장(content)의 두 글자 조각 중 근거에 들어 있어야 하는 비율
 
 

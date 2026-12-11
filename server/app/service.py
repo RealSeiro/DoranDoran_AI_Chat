@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from .config import IDLE_LIMIT, KST, MEMORIES_IN_CONTEXT, QUIZ_ONLY_VERIFIED, QUIZ_QUESTIONS_PER_PLAY
 from .db import one, rows, run
-from .rules import evidence_ok, judge_quiz
+from .rules import evidence_ok, judge_quiz, quiz_request
 
 FALLBACK_SAY = "죄송해요, 제가 잘 못 들었어요. 한 번만 다시 말씀해 주시겠어요?"
 NEUTRAL_SAY = "그러셨군요. 이야기 더 들려주세요."
@@ -72,7 +72,8 @@ def play_context(conn, p: dict, cid: int, quiz_override: dict | None = None) -> 
             prog = quiz_progress(conn, p["id"])
             q = one(conn, "SELECT id, question, hint FROM quiz_questions WHERE id = :q", q=p["current_question_id"])
             ctx["quiz"] = {"last_result": None, "current_question": q, "answered": prog["answered"],
-                           "total": QUIZ_QUESTIONS_PER_PLAY, "finished": False, "correct": prog["correct"]}
+                           "total": QUIZ_QUESTIONS_PER_PLAY, "finished": False, "correct": prog["correct"],
+                           "request": None}
     return ctx
 
 
@@ -155,6 +156,13 @@ def parse_respond(raw) -> RespondOut:
 
 def quiz_say(quiz_ctx: dict) -> str:
     """AI가 실패했을 때 퀴즈를 서버가 직접 진행하는 문장 (판정은 이미 서버가 했으므로 대화가 엇갈리지 않게)"""
+    cur = quiz_ctx.get("current_question") or {}
+    if quiz_ctx.get("request") == "HINT":
+        if cur.get("hint"):
+            return f"힌트를 드릴게요. {cur['hint']} 다시 한번 생각해 보세요. {cur['question']}"
+        return f"이 문제는 힌트가 없어요. 다시 읽어 드릴게요. {cur['question']}"
+    if quiz_ctx.get("request") == "REPEAT":
+        return f"다시 읽어 드릴게요. {cur['question']}"
     r = quiz_ctx["last_result"]
     head = "맞았어요!" if r["is_correct"] else f"아쉬워요, 정답은 {r['answer']}예요."
     if quiz_ctx["finished"]:
@@ -225,13 +233,23 @@ def handle_turn(conn, elder_id: int, cid: int, text: str) -> dict:
     # 퀴즈 중이면 서버가 먼저 정답 판정 (GAME-09) → 결과를 AI에게 알려 주고 반응하게 함
     p = active_play(conn, elder_id)
     pending = None
-    if p and p["kind"] == "QUIZ" and p["current_question_id"]:
+    in_quiz = bool(p and p["kind"] == "QUIZ" and p["current_question_id"])
+    request = None
+    if in_quiz:
         q = one(conn, "SELECT * FROM quiz_questions WHERE id = :q", q=p["current_question_id"])
         prog = quiz_progress(conn, p["id"])
         others = [x for r in rows(conn, """SELECT answer, accepted FROM quiz_questions
                                            WHERE category = :c AND id <> :q""", c=q["category"], q=q["id"])
                   for x in [r["answer"], *r["accepted"]]]
         correct = judge_quiz(text, q["answer"], q["accepted"], others, context=f'{q["question"]} {q["hint"] or ""}')
+        request = None if correct else quiz_request(text)
+    if in_quiz and request:
+        # "힌트 주세요"·"다시 읽어 주세요"는 답이 아니다: 채점·기록하지 않고 같은 문제를 유지한다
+        quiz_ctx = {"last_result": None, "current_question": {k: q[k] for k in ("id", "question", "hint")},
+                    "answered": prog["answered"], "total": QUIZ_QUESTIONS_PER_PLAY, "finished": False,
+                    "correct": prog["correct"], "request": request}
+        out, ctx = call_ai(conn, elder_id, cid, "TURN", quiz_ctx)
+    elif in_quiz:
         answered = prog["answered"] + 1
         finished = answered >= QUIZ_QUESTIONS_PER_PLAY
         nxt = None if finished else pick_question(conn, elder_id, p["quiz_category"], [*prog["ids"], q["id"]])
@@ -240,7 +258,7 @@ def handle_turn(conn, elder_id: int, cid: int, text: str) -> dict:
         quiz_ctx = {"last_result": {"question": q["question"], "user_answer": text, "is_correct": correct,
                                     "answer": q["answer"]},
                     "current_question": nxt, "answered": answered, "total": QUIZ_QUESTIONS_PER_PLAY,
-                    "finished": finished, "correct": prog["correct"] + int(correct)}
+                    "finished": finished, "correct": prog["correct"] + int(correct), "request": None}
         out, ctx = call_ai(conn, elder_id, cid, "TURN", quiz_ctx)
     else:
         out, ctx = call_ai(conn, elder_id, cid, "TURN")
