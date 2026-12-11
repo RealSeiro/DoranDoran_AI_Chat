@@ -196,9 +196,9 @@ private fun RoleScreen(state: ScreenState, model: AppViewModel, go: (String) -> 
         Heading("도란도란 시작하기")
         Text("서버 주소")
         OutlinedTextField(url, { url = it; urlError = false }, singleLine = true, isError = urlError,
-            label = { Text("예: xxxx.trycloudflare.com") }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("기본: dorandoranchat.duckdns.org") }, modifier = Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-        if (urlError) Text("주소를 확인해 주세요. 서버를 켠 사람이 알려 준 주소예요. (예: xxxx.trycloudflare.com)",
+        if (urlError) Text("주소를 확인해 주세요. 보통은 기본 주소(dorandoranchat.duckdns.org) 그대로 두면 돼요.",
             color = MaterialTheme.colorScheme.error)
         OutlinedButton(onClick = { urlError = !model.setServerUrl(url) }, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(if (ready && url.trim().trimEnd('/') == state.serverUrl) "주소 저장됨" else "주소 저장")
@@ -546,11 +546,11 @@ private fun ServerAddressSetting(state: ScreenState, model: AppViewModel) {
         }
         return
     }
-    Text("서버를 다시 켜서 주소가 바뀌었으면 새 주소를 넣어 주세요. 로그인은 그대로예요.")
+    Text("다른 서버(예: 시험용 내 컴퓨터 서버)를 쓸 때만 바꾸세요. 기본은 dorandoranchat.duckdns.org 예요.")
     OutlinedTextField(url, { url = it; invalid = false }, singleLine = true, isError = invalid,
         label = { Text("서버 주소") }, modifier = Modifier.fillMaxWidth(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-    if (invalid) Text("주소를 확인해 주세요. 예: xxxx.trycloudflare.com", color = MaterialTheme.colorScheme.error)
+    if (invalid) Text("주소를 확인해 주세요. 예: dorandoranchat.duckdns.org", color = MaterialTheme.colorScheme.error)
     Action("새 주소 저장", url.isNotBlank() && !state.pending) {
         if (model.changeServerUrl(url)) open = false else invalid = true
     }
