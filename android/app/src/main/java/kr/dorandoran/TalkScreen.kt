@@ -92,7 +92,12 @@ fun TalkScreen(state: ScreenState, model: AppViewModel) {
                     if (play.kind == "QUIZ") {
                         Text("관심사 퀴즈 ${(play.answered ?: 0) + 1} / ${play.total ?: 3}", fontWeight = FontWeight.Bold)
                         play.question?.let { Text(it, style = MaterialTheme.typography.titleLarge) }
-                        Text("정답이라고 생각하는 걸 말하거나 적어 주세요.")
+                        Text("정답이라고 생각하는 걸 말하거나 적어 주세요. 잘 모르겠으면 힌트를 들어 보세요.")
+                        // 서버가 "힌트 주세요"를 답이 아닌 힌트 요청으로 알아듣고, 채점 없이 같은 문제의 힌트를 준다
+                        Button(onClick = { voice.stop(); model.send("힌트 주세요") }, enabled = !state.pending,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                            Text("힌트 듣기", style = MaterialTheme.typography.titleMedium)
+                        }
                     } else {
                         Text("추억 이야기 중이에요", fontWeight = FontWeight.Bold)
                     }
