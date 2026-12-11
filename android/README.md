@@ -22,7 +22,7 @@ APK는 `app/build/outputs/apk/debug/app-debug.apk`에 생성됩니다. 이 빌�
 
 - 내 컴퓨터 시험용 서버(`server/start-server.bat` → `https://xxxx.trycloudflare.com`)를 쓸 때만 앱의 **서버 주소 바꾸기**로 바꿉니다.
 - 0.2 이하 버전이 저장해 둔 `trycloudflare` 주소는 0.3으로 업데이트할 때 한 번 지워져 기본 주소로 바뀝니다 (`PreferencesSessionStore`). 그 뒤에 직접 넣은 주소는 건드리지 않습니다.
-- 서버 주소를 바꾸면 `DEFAULT_SERVER_URL`을 고치고 `versionCode`를 올려 다시 빌드합니다. 다만 "주소 저장"을 눌러 주소를 직접 저장해 둔 폰은 저장된 주소를 계속 쓰므로, 그 폰은 앱에서 주소를 바꿔야 합니다. 도메인(DuckDNS)은 그대로 두고 IP만 바꾸면 앱은 고칠 필요가 없습니다.
+- 서버 주소를 바꾸면 `DEFAULT_SERVER_URL`을 고치고 `versionCode`를 올려 다시 빌드합니다. 다만 설정의 "서버 주소 바꾸기"로 주소를 직접 바꿔 둔 폰은 그 주소를 계속 쓰므로, 그 폰은 앱에서 주소를 다시 바꿔야 합니다. 도메인(DuckDNS)은 그대로 두고 IP만 바꾸면 앱은 고칠 필요가 없습니다.
 - 주소는 `https://`만 받습니다. 개발 중 에뮬레이터에서 내 PC 서버를 쓸 때만 `http://10.0.2.2:8000`을 허용합니다 (`res/xml/network_security_config.xml`).
 - 서버가 정한 규칙(근거 없는 기억 저장 금지, 퀴즈 정답 판정, 보호자는 동의한 항목만)은 서버가 지키므로 앱은 서버 응답을 그대로 보여 줍니다.
 
@@ -30,7 +30,7 @@ APK는 `app/build/outputs/apk/debug/app-debug.apk`에 생성됩니다. 이 빌�
 
 | 화면 | 하는 일 | 서버 주소 |
 |---|---|---|
-| 처음 화면 | 서버 주소 저장, 어르신/보호자 선택 | — |
+| 처음 화면 | 어르신/보호자 선택 (서버 주소는 기본값, 바꿀 때는 로그인 뒤 설정에서) | — |
 | 어르신 시작 | 이름으로 계정 만들기 (토큰을 폰에 저장, 다음부터 바로 홈) | `POST /auth/elder` |
 | 대화 | 열면 AI가 먼저 인사, 말·글 보내기, 놀이 상태 표시, 대화 마치기 | `POST /conversations`, `/turns`, `/end` |
 | 놀이 | 퀴즈 분야 고르기, 추억 이야기, 그만하기 (진행은 대화 화면에서) | `GET /quiz/categories`, `POST /conversations/{id}/play`, `/play/stop` |

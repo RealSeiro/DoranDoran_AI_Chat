@@ -189,25 +189,13 @@ fun Dorandoran(openTalk: Int, model: AppViewModel) {
 // ─────────────────────────── 처음 화면 ───────────────────────────
 @Composable
 private fun RoleScreen(state: ScreenState, model: AppViewModel, go: (String) -> Unit) {
-    var url by rememberSaveable { mutableStateOf(state.serverUrl) }
-    var urlError by remember { mutableStateOf(false) }
-    val ready = state.serverUrl.isNotEmpty()
+    // 서버 주소는 기본값(DEFAULT_SERVER_URL)이 들어 있어 처음 화면에서 묻지 않는다.
+    // 다른 서버로 바꿀 때는 로그인 뒤 설정 화면의 '서버 주소 바꾸기'를 쓴다.
     Screen {
         Heading("도란도란 시작하기")
-        Text("서버 주소")
-        OutlinedTextField(url, { url = it; urlError = false }, singleLine = true, isError = urlError,
-            label = { Text("기본: dorandoranchat.duckdns.org") }, modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-        if (urlError) Text("주소를 확인해 주세요. 보통은 기본 주소(dorandoranchat.duckdns.org) 그대로 두면 돼요.",
-            color = MaterialTheme.colorScheme.error)
-        OutlinedButton(onClick = { urlError = !model.setServerUrl(url) }, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(if (ready && url.trim().trimEnd('/') == state.serverUrl) "주소 저장됨" else "주소 저장")
-        }
-        HorizontalDivider()
         Text("어떤 모드로 시작할까요?")
-        Action("어르신으로 시작", ready) { go("senior-login") }
-        Action("보호자로 시작", ready) { go("guardian-login") }
-        if (!ready) Text("먼저 서버 주소를 저장해 주세요.")
+        Action("어르신으로 시작") { go("senior-login") }
+        Action("보호자로 시작") { go("guardian-login") }
         Status(state)
     }
 }
