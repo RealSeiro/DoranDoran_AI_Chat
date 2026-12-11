@@ -12,6 +12,16 @@ from .rules import evidence_ok, judge_quiz, quiz_request
 
 FALLBACK_SAY = "죄송해요, 제가 잘 못 들었어요. 한 번만 다시 말씀해 주시겠어요?"
 NEUTRAL_SAY = "그러셨군요. 이야기 더 들려주세요."
+QUIZ_HINT_GUIDE = "잘 모르시겠으면 '힌트 주세요'라고 말씀해 주세요."
+
+
+def with_quiz_guide(conn, elder_id: int, say: str) -> str:
+    """퀴즈를 막 시작한 첫 말에만 힌트 요청 방법을 한 번 알려 준다 (음성으로만 쓰는 어르신도 알 수 있게).
+    프롬프트는 평가에 쓴 버전이라 바꾸지 않고 서버가 고정 문장을 붙인다."""
+    p = active_play(conn, elder_id)
+    if p and p["kind"] == "QUIZ" and p["current_question_id"] and "힌트" not in say:
+        return f"{say} {QUIZ_HINT_GUIDE}"
+    return say
 QUIZ_LABELS = {"MUSIC": "음악·트로트", "FOOD": "음식·요리", "TRAVEL": "여행·지역", "PROVERB": "속담", "SEASON": "명절·절기"}
 
 
@@ -289,7 +299,7 @@ def handle_turn(conn, elder_id: int, cid: int, text: str) -> dict:
         try:
             start_play(conn, elder_id, cid, out.play.kind or "QUIZ", out.play.quiz_category, out.play.memory_id)
             out2, _ = call_ai(conn, elder_id, cid, "PLAY_STARTED")
-            say = out2.say
+            say = with_quiz_guide(conn, elder_id, out2.say)
         except ValueError as e:
             say = f"{out.say} 그런데 지금은 놀이를 시작하기 어려워요. 그냥 이야기 나눠요."
             print(f"[play] 시작 실패: {e}")

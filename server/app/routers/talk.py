@@ -9,7 +9,7 @@ from ..db import get_db, one, rows
 from ..limits import ai_quota
 from ..schemas import ConversationOut, SayOut, StartOut, TurnOut, TurnRow
 from ..service import (active_play, add_turn, call_ai, end_conversation, finish_play, handle_turn, play_view,
-                       lock_elder, start_conversation, start_play)
+                       lock_elder, start_conversation, start_play, with_quiz_guide)
 
 router = APIRouter(tags=["대화·놀이 (어르신 앱)"])
 
@@ -71,8 +71,9 @@ def choose_play(cid: int, body: PlayIn, e=Depends(elder_user), db=Depends(get_db
     except ValueError as err:
         raise HTTPException(409, str(err))
     out, _ = call_ai(db, e["id"], cid, "PLAY_STARTED")
-    add_turn(db, cid, "AI", out.say)
-    return {"say": out.say, "play": play_view(db, e["id"])}
+    say = with_quiz_guide(db, e["id"], out.say)
+    add_turn(db, cid, "AI", say)
+    return {"say": say, "play": play_view(db, e["id"])}
 
 
 @router.post("/conversations/{cid}/play/stop", response_model=SayOut)
