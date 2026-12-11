@@ -3,11 +3,78 @@
 앱은 이 서버하고만 통신하고, LLM API 키는 이 서버에만 있습니다. **API 키를 앱(APK)에 넣지 않습니다.**
 APK는 누구나 풀어 볼 수 있어서, 앱에 넣은 키는 쉽게 꺼낼 수 있기 때문입니다.
 
-서버를 여는 방법은 두 가지입니다.
-- **팀원 누구나, 내 컴퓨터로 (시험·시연용):** 바로 아래. Docker Desktop만 있으면 더블클릭 한 번.
-- **클라우드에 24시간 (운영용):** 그 아래 "클라우드 배포".
+**팀 서버는 클라우드에 24시간 켜져 있습니다: `https://dorandoranchat.duckdns.org`** (앱의 기본 주소)
 
-## 팀원용: 내 컴퓨터로 서버 열기
+- **운영 중인 서버 관리:** 바로 아래 "지금 운영 중인 서버"
+- **내 컴퓨터로 시험용 서버 열기:** 서버 코드를 고쳐서 올리기 전에 시험할 때. 그 아래 "팀원용: 내 컴퓨터로 서버 열기"
+- **새 클라우드 서버에 처음부터 배포하기:** 맨 아래 "클라우드 배포"
+
+## 지금 운영 중인 서버
+
+| 항목 | 값 |
+|---|---|
+| 주소 | `https://dorandoranchat.duckdns.org` (DuckDNS 무료 도메인 → 아래 IP) |
+| 클라우드 | Azure for Students 구독 (크레딧 100달러, 2027-12-11 만료) |
+| VM | 이름 `dorandoran`, 리소스 그룹 `dorandoran-rg`, 리전 Japan East, 크기 Standard_B2ts_v2 (CPU 2개·메모리 1GB), Ubuntu 24.04 |
+| 공인 IP | `20.46.182.220` |
+| 접속 계정 | `azureuser` + SSH 키 `dorandoran_key.pem` (서버 담당자 컴퓨터의 `~/.ssh/`에만 있음, **GitHub·단톡에 올리지 않음**) |
+| 서버 위치 | VM의 `~/dorandoran/server` (`.env`도 여기. 권한 600) |
+| 구성 | `docker-compose.prod.yml` (Caddy HTTPS → api → Postgres). 세 컨테이너 모두 자동 재시작이라 VM이 재부팅돼도 알아서 켜짐 |
+| 그 밖에 | 메모리가 1GB라 스왑 2GB를 잡아 둠, 시간대 Asia/Seoul |
+
+Korea Central·Korea South는 학생 구독 정책상 VM을 만들 수 없어서 Japan East에 두었습니다. 서울과의 왕복 지연은 30~40ms 정도라 체감 차이는 없습니다.
+
+아래 명령은 모두 **서버 담당자 컴퓨터의 PowerShell**에서, 저장소 맨 위 폴더 기준입니다.
+
+**서버에 접속하기**
+```
+ssh -i $HOME\.ssh\dorandoran_key.pem azureuser@20.46.182.220
+```
+
+**서버 코드 업데이트 (server 폴더를 고친 뒤)**
+```
+tar -czf server.tgz --exclude=pilot_results --exclude=.env --exclude=__pycache__ server
+scp -i $HOME\.ssh\dorandoran_key.pem server.tgz azureuser@20.46.182.220:~/
+ssh -i $HOME\.ssh\dorandoran_key.pem azureuser@20.46.182.220 "tar -xzf server.tgz -C ~/dorandoran && rm server.tgz && cd ~/dorandoran/server && sudo docker compose -f docker-compose.prod.yml up -d --build"
+Remove-Item server.tgz
+```
+- 서버의 `.env`는 압축에 넣지 않으므로 그대로 남습니다.
+- 끝나면 `https://dorandoranchat.duckdns.org/health`가 `{"ok":true}`인지 확인합니다.
+
+**아래 명령은 서버에 접속한 뒤 (`cd ~/dorandoran/server` 에서)**
+
+| 하고 싶은 것 | 명령 |
+|---|---|
+| 상태 보기 | `sudo docker compose -f docker-compose.prod.yml ps` |
+| 서버 로그 보기 (Ctrl+C로 나감) | `sudo docker compose -f docker-compose.prod.yml logs -f api` |
+| 다시 켜기 | `sudo docker compose -f docker-compose.prod.yml restart api` |
+| 메모리 보기 | `free -m` |
+| DB 백업 | `sudo docker compose -f docker-compose.prod.yml exec -T db pg_dump -U anbu anbu > backup-$(date +%F).sql` |
+
+**진짜 AI (요금 발생):** 지금은 `AI_MODULE=llm`, `AI_PROVIDER=gemini`, `AI_MODEL=gemini-3.5-flash-lite`로 켜져 있습니다 (2026-12-11부터).
+
+**Gemini 키 바꾸기:** 메모장에 키만 한 줄 적어 `gemini_key.txt`로 저장한 뒤
+```
+Get-Content gemini_key.txt | ssh -i $HOME\.ssh\dorandoran_key.pem azureuser@20.46.182.220 ./set-gemini-key.sh
+Remove-Item gemini_key.txt
+```
+VM의 `~/set-gemini-key.sh`가 키가 맞는지 Google에 먼저 확인하고, 맞을 때만 `.env`에 넣고 서버를 다시 켭니다. 키는 화면에 나오지 않습니다.
+
+**다른 회사·모델로 바꾸기**
+1. 서버에 접속해서 `nano ~/dorandoran/server/.env`
+2. `AI_MODULE=llm`으로 바꾸고, `OPENAI_API_KEY=` 뒤에 키를 붙여 넣기 (다른 회사면 `AI_PROVIDER`·`AI_MODEL`과 해당 키). Ctrl+O, Enter로 저장 → Ctrl+X로 나가기
+3. `cd ~/dorandoran/server && sudo docker compose -f docker-compose.prod.yml up -d --force-recreate api`
+- **키는 채팅·스크린샷·커밋에 절대 남기지 않습니다.** 서버의 `.env`에만 둡니다.
+- LLM 회사 콘솔에서 월 사용 한도(spending limit)를 꼭 걸어 둡니다.
+
+**요금 확인**
+- VM은 시간당 약 0.0136달러이고, 디스크·공인 IP까지 합쳐 한 달 10~15달러 정도가 크레딧에서 빠집니다. Azure 포털 → **Education → Overview**에서 남은 크레딧을 봅니다.
+- 크레딧이 떨어지면 자동 결제 없이 서버가 멈춥니다. 그 전에 다른 학생 계정으로 옮기거나 구독을 갱신합니다.
+- 프로젝트가 끝나면 포털에서 리소스 그룹 `dorandoran-rg`를 지우면 VM·디스크·IP가 한꺼번에 정리됩니다. (DB 백업 먼저)
+
+**IP가 바뀌었을 때:** VM을 지우고 다시 만들면 공인 IP가 바뀝니다. 그때는 https://www.duckdns.org 에서 `dorandoranchat`의 current ip를 새 IP로 바꾸면 앱은 그대로 씁니다. 평소 재부팅·정지 후 시작으로는 바뀌지 않습니다.
+
+## 팀원용: 내 컴퓨터로 서버 열기 (시험용)
 
 ```
 팀원 폰 ──HTTPS──▶ Cloudflare ◀══터널══ 내 컴퓨터 (서버 + DB, 전부 Docker 안)
@@ -33,7 +100,9 @@ APK는 누구나 풀어 볼 수 있어서, 앱에 넣은 키는 쉽게 꺼낼 �
 - 이 컴퓨터에서는 `http://localhost:8000/health`로 서버 상태를 볼 수 있습니다. 바깥(터널)에서는 API 설명서(`/docs`)가 숨겨져 있습니다. `/docs`가 필요하면 `server/README.md`의 "처음 실행" 방식으로 개발 모드 서버를 켭니다.
 - 무료 임시 터널이라 속도·가용성 보장은 없습니다. 시험과 시연에는 충분하지만, 실제 운영은 아래 클라우드 배포로 합니다.
 
-## 클라우드 배포
+## 클라우드 배포 (새 서버에 처음부터)
+
+지금 서버(위 "지금 운영 중인 서버")가 이 순서로 만들어졌습니다. 서버를 새로 만들거나 다른 계정으로 옮길 때 씁니다.
 
 ```
 폰 앱 ──HTTPS(443)──▶ Caddy ──▶ 서버(api:8000) ──▶ DB(db:5432)

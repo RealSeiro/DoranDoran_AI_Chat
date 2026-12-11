@@ -302,8 +302,18 @@ class AppViewModel(
 
 /** SharedPreferences에 보관 (MainActivity에서 연결). 세션은 JSON 한 줄로 저장한다. */
 class PreferencesSessionStore(private val prefs: android.content.SharedPreferences) : SessionStore {
+    init {
+        // 클라우드 서버로 옮기기 전 버전에서 저장한 임시 터널 주소(trycloudflare)는 이미 꺼진 주소라 한 번만 지운다.
+        // 그 서버의 로그인도 클라우드 서버에서는 통하지 않으므로 함께 지운다. 이후 직접 넣은 주소는 건드리지 않는다.
+        if (!prefs.getBoolean("cloud-default-v1", false)) {
+            val edit = prefs.edit().putBoolean("cloud-default-v1", true)
+            if (prefs.getString("server-url", null)?.contains(".trycloudflare.com") == true) edit.remove("server-url").remove("session")
+            edit.apply()
+        }
+    }
+
     override var serverUrl: String?
-        get() = prefs.getString("server-url", null)
+        get() = prefs.getString("server-url", null) ?: DEFAULT_SERVER_URL
         set(value) { prefs.edit().putString("server-url", value).apply() }
 
     override var session: Session?

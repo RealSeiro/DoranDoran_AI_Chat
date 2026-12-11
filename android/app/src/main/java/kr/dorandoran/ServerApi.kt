@@ -45,6 +45,9 @@ class ConversationGone : Exception()
 /** 서버가 사람에게 보여 줄 문장(detail)과 함께 거절한 경우: 입력 오류, 횟수 제한(429), 충돌(409) 등 */
 class ServerMessage(val status: Int, override val message: String) : Exception(message)
 
+/** 팀 공용 클라우드 서버 (Azure, server/DEPLOY.md). 앱을 처음 열면 이 주소가 들어가 있다. */
+const val DEFAULT_SERVER_URL = "https://dorandoranchat.duckdns.org"
+
 /**
  * 서버 주소 정리. https만 허용하고, 개발용으로 에뮬레이터(10.0.2.2)·같은 기기(localhost)만 http를 허용한다.
  * 맞지 않으면 null.

@@ -16,10 +16,13 @@ APK는 `app/build/outputs/apk/debug/app-debug.apk`에 생성됩니다. 이 빌�
 
 앱은 서버(`server/`)하고만 통신합니다. **LLM API 키는 앱에 없고 서버에만 있습니다.**
 
-1. 누군가 서버를 켭니다: `server/start-server.bat` 더블클릭 → `https://xxxx.trycloudflare.com` 주소가 나옴 (`server/DEPLOY.md`)
-2. 앱 첫 화면의 **서버 주소**에 그 주소를 넣고 "주소 저장"
+1. 서버는 클라우드에 24시간 켜져 있습니다: `https://dorandoranchat.duckdns.org` (`server/DEPLOY.md`의 "지금 운영 중인 서버")
+2. 이 주소가 앱의 기본값입니다 (`ServerApi.kt`의 `DEFAULT_SERVER_URL`). 처음 화면에서 바로 시작하면 됩니다.
 3. 어르신은 이름만 넣고 시작, 보호자는 이메일로 가입·로그인
 
+- 내 컴퓨터 시험용 서버(`server/start-server.bat` → `https://xxxx.trycloudflare.com`)를 쓸 때만 앱의 **서버 주소 바꾸기**로 바꿉니다.
+- 0.2 이하 버전이 저장해 둔 `trycloudflare` 주소는 0.3으로 업데이트할 때 한 번 지워져 기본 주소로 바뀝니다 (`PreferencesSessionStore`). 그 뒤에 직접 넣은 주소는 건드리지 않습니다.
+- 서버 주소를 바꾸면 `DEFAULT_SERVER_URL`을 고치고 `versionCode`를 올려 다시 빌드합니다. 다만 "주소 저장"을 눌러 주소를 직접 저장해 둔 폰은 저장된 주소를 계속 쓰므로, 그 폰은 앱에서 주소를 바꿔야 합니다. 도메인(DuckDNS)은 그대로 두고 IP만 바꾸면 앱은 고칠 필요가 없습니다.
 - 주소는 `https://`만 받습니다. 개발 중 에뮬레이터에서 내 PC 서버를 쓸 때만 `http://10.0.2.2:8000`을 허용합니다 (`res/xml/network_security_config.xml`).
 - 서버가 정한 규칙(근거 없는 기억 저장 금지, 퀴즈 정답 판정, 보호자는 동의한 항목만)은 서버가 지키므로 앱은 서버 응답을 그대로 보여 줍니다.
 
