@@ -12,7 +12,10 @@
 | `android/` | 강현준 | Android 앱 (어르신 모드·보호자 모드, STT·TTS, 서버 API 연동) |
 | `server/` | 김도현 | FastAPI 서버 + PostgreSQL (API, 인증·권한, 시스템 규칙, 스케줄러) |
 | `server/ai/` | 곽민석 | AI 모듈. 서버와 주고받는 입출력 형식은 `server/ai/contract.py`에 정해져 있음 |
-| `docs/` | 박민경 | 계획서, 기능명세서, 보고서, 발표자료 |
+| `server/scripts/`, `server/pilot_results/` | 곽민석 | AI 모델 비교·평가 스크립트와 실행 결과 (`pilot_results/README.md`에 실행별 정리) |
+| `DoranDoran.apk` | 강현준 | 최신 설치 파일 (팀원 배포용) |
+
+설치·기능·API·DB·배포 설명은 [GitHub Wiki](https://github.com/RealSeiro/DoranDoran_AI_Chat/wiki)에 정리되어 있습니다.
 
 각자 자기 폴더에서 작업하면 서로의 작업과 충돌하지 않습니다. 앱과 서버는 API로, 서버와 AI 모듈은 `contract.py`의 형식으로만 연결됩니다.
 
@@ -141,6 +144,7 @@
 
 ## 더 자세한 문서
 
+- 전체 소개·API 명세·데이터베이스 설계·FAQ: [GitHub Wiki](https://github.com/RealSeiro/DoranDoran_AI_Chat/wiki)
 - 클라우드 서버 운영(업데이트·로그·AI 키·백업), 새로 배포하는 법, 보안 조치: [`server/DEPLOY.md`](server/DEPLOY.md)
 - 서버 코드 고치는 사람용 개발 모드(`/docs` 보기): [`server/README.md`](server/README.md)의 "처음 실행"
 - 앱 코드 고치는 사람용: [`android/README.md`](android/README.md)

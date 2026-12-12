@@ -1,8 +1,0 @@
-<data-extraction-rules>
-    <cloud-backup>
-        <exclude domain="sharedpref" path="demo-memories.xml" />
-    </cloud-backup>
-    <device-transfer>
-        <exclude domain="sharedpref" path="demo-memories.xml" />
-    </device-transfer>
-</data-extraction-rules>
