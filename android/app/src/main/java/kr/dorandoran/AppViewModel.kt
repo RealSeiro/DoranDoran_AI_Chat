@@ -296,7 +296,10 @@ class AppViewModel(
 
     fun unlinkElder(link: Link) = request {
         api().unlink(link.linkId)
-        mutable.update { s -> s.copy(elders = s.elders.filterNot { it.linkId == link.linkId }, selectedElder = null) }
+        mutable.update { s ->
+            s.copy(elders = s.elders.filterNot { it.linkId == link.linkId }, selectedElder = null, report = null,
+                notice = "${link.elderName} 님과 연결을 끊었어요.")
+        }
     }
 }
 
