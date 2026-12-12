@@ -10,8 +10,8 @@ android {
         applicationId = "kr.dorandoran"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.6"
+        versionCode = 7
+        versionName = "0.7"
     }
     buildFeatures { compose = true }
     testOptions { unitTests.all { it.environment("DORANDORAN_TEST_SERVER", System.getenv("DORANDORAN_TEST_SERVER") ?: "") } }

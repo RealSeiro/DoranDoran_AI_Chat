@@ -251,6 +251,23 @@ class AppViewModel(
         mutable.update { it.copy(consents = consents, sharingLoaded = true) }
     }
 
+    /** 연결 코드를 띄워 둔 동안 화면이 몇 초마다 부른다. 버튼을 막거나 오류를 띄우지 않고 조용히 목록만 맞춘다.
+     *  새 보호자가 생기면 코드는 쓰인 것이므로 지우고, 공유할 항목을 고르라고 안내한다. */
+    fun pollSharing() {
+        if (mutable.value.pending) return
+        viewModelScope.launch {
+            val consents = try { api().consents() } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { return@launch }
+            mutable.update { s ->
+                if (s.pending) return@update s
+                val known = s.consents.map { it.linkId }.toSet()
+                val added = consents.firstOrNull { it.linkId !in known }
+                if (added == null) s.copy(consents = consents, sharingLoaded = true)
+                else s.copy(consents = consents, sharingLoaded = true, invite = null,
+                    notice = "${added.guardianName} 님과 연결됐어요. 아래에서 보호자에게 보여 줄 항목을 켜 주세요.")
+            }
+        }
+    }
+
     fun createInvite() = request {
         val code = api().createInviteCode()
         mutable.update { it.copy(invite = code) }

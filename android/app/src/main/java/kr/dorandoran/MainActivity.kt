@@ -342,6 +342,13 @@ private fun SharingScreen(state: ScreenState, model: AppViewModel) {
 
         Text("새 보호자 연결", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         val invite = state.invite
+        // 코드를 띄워 둔 동안 3초마다 목록을 확인해, 보호자가 코드를 넣으면 바로 공유 설정이 나타나게 한다
+        LaunchedEffect(invite) {
+            while (invite != null) {
+                kotlinx.coroutines.delay(3_000)
+                model.pollSharing()
+            }
+        }
         if (invite == null) {
             Action("연결 코드 만들기", !state.pending) { model.createInvite() }
         } else {
@@ -352,8 +359,9 @@ private fun SharingScreen(state: ScreenState, model: AppViewModel) {
                     Text("보호자 앱에 이 숫자를 입력하게 해 주세요. 30분 동안 한 번 쓸 수 있어요.", textAlign = TextAlign.Center)
                 }
             }
+            Text("보호자가 코드를 넣으면 아래에 저절로 나타나요.", style = MaterialTheme.typography.bodyMedium)
             OutlinedButton(onClick = { model.loadSharing() }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("보호자가 입력했어요 → 목록 새로고침")
+                Text("목록 새로고침")
             }
         }
 
@@ -364,6 +372,10 @@ private fun SharingScreen(state: ScreenState, model: AppViewModel) {
             HorizontalDivider()
             Text("${items.first().guardianName} 님에게 공유", style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold)
+            // 스위치를 켜는 순간 이 줄이 사라지면 아래 줄들이 올라가 다른 스위치를 잘못 누르게 되므로, 줄은 늘 남기고 글만 바꾼다
+            val shared = items.count { it.granted }
+            Text(if (shared == 0) "아직 공유하는 항목이 없어요. 보여 줄 항목을 켜 주세요." else "보호자에게 ${shared}개 항목을 보여 주고 있어요.",
+                color = if (shared == 0) Color(0xff8a4b00) else Green, maxLines = 1)
             items.forEach { c ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -456,6 +468,8 @@ private fun GuardianActivity(state: ScreenState, model: AppViewModel, back: () -
         }
         Status(state)
         if (state.error != null && state.report?.day != date) Action("다시 불러오기", !state.pending) { model.loadDay(date) }
+        else OutlinedButton(onClick = { model.loadDay(date) }, enabled = !state.pending,
+            modifier = Modifier.heightIn(min = 48.dp)) { Text("새로고침") }
         val report = state.report?.takeIf { it.day == date }
         if (report != null) {
             OutlinedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
@@ -463,7 +477,7 @@ private fun GuardianActivity(state: ScreenState, model: AppViewModel, back: () -
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(if (date == today) "오늘의 이야기" else "이날의 이야기", color = Green,
                         style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    if (report.items.isEmpty()) Text("어르신이 공유한 항목이 없어요.")
+                    if (report.items.isEmpty()) Text("어르신이 공유한 항목이 없어요. 어르신 앱의 '보호자 연결 · 공유'에서 허락한 항목만 여기에 보여요.")
                     report.items.forEach { item ->
                         Text(item.label, fontWeight = FontWeight.Bold)
                         Text(item.summary ?: "이날은 이야기가 없었어요.")
