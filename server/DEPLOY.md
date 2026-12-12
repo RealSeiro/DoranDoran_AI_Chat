@@ -51,14 +51,14 @@ Remove-Item server.tgz
 | 메모리 보기 | `free -m` |
 | DB 백업 | `sudo docker compose -f docker-compose.prod.yml exec -T db pg_dump -U anbu anbu > backup-$(date +%F).sql` |
 
-**진짜 AI (요금 발생):** 지금은 `AI_MODULE=llm`, `AI_PROVIDER=gemini`, `AI_MODEL=gemini-3.5-flash-lite`로 켜져 있습니다 (2026-12-11부터).
+**진짜 AI (요금 발생):** 지금은 `AI_MODULE=llm`, `AI_PROVIDER=openai`, `AI_MODEL=gpt-6-luna`로 켜져 있습니다 (2026-12-12부터. 그 전에는 개발용으로 `gemini-3.5-flash-lite`를 썼습니다).
 
-**Gemini 키 바꾸기:** 메모장에 키만 한 줄 적어 `gemini_key.txt`로 저장한 뒤
+**OpenAI 키 바꾸기:** 서버에 접속한 뒤
 ```
-Get-Content gemini_key.txt | ssh -i $HOME\.ssh\dorandoran_key.pem azureuser@20.46.182.220 ./set-gemini-key.sh
-Remove-Item gemini_key.txt
+~/dorandoran/server/switch-to-gpt.sh
 ```
-VM의 `~/set-gemini-key.sh`가 키가 맞는지 Google에 먼저 확인하고, 맞을 때만 `.env`에 넣고 서버를 다시 켭니다. 키는 화면에 나오지 않습니다.
+키를 붙여 넣으라는 안내가 나오면 붙이고 Enter (화면에 안 보임). 스크립트가 그 키로 GPT-6 Luna를 먼저 시험 호출하고, 성공할 때만 예전 `.env`를 `.env.bak-gemini`로 보관한 뒤 `.env`를 바꾸고 API 서버를 다시 켭니다. 크레딧이 없거나 키가 틀리면 아무것도 바꾸지 않고 멈춥니다.
+되돌리기: `cp -p .env.bak-gemini .env && sudo docker compose -f docker-compose.prod.yml up -d --force-recreate api`
 
 **다른 회사·모델로 바꾸기**
 1. 서버에 접속해서 `nano ~/dorandoran/server/.env`
