@@ -9,7 +9,7 @@ from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .config import JWT_SECRET
-from .db import one, rows
+from .db import get_db, one, rows
 
 bearer = HTTPBearer()
 
@@ -29,10 +29,13 @@ def make_token(user_id: int, role: str, days: int) -> str:
                       JWT_SECRET, algorithm="HS256")
 
 
-def current_user(cred: HTTPAuthorizationCredentials = Depends(bearer)) -> dict:
+def current_user(cred: HTTPAuthorizationCredentials = Depends(bearer), db=Depends(get_db)) -> dict:
     try:
         p = jwt.decode(cred.credentials, JWT_SECRET, algorithms=["HS256"])
     except jwt.PyJWTError:
+        raise HTTPException(401, "로그인이 필요합니다")
+    # 탈퇴(DELETE /me)로 지워진 계정의 토큰은 만료 전이라도 더 쓰지 못하게 한다
+    if not one(db, "SELECT 1 FROM users WHERE id = :u AND role = :r", u=int(p["sub"]), r=p["role"]):
         raise HTTPException(401, "로그인이 필요합니다")
     return {"id": int(p["sub"]), "role": p["role"]}
 
