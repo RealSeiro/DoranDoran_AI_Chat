@@ -181,7 +181,7 @@ fun Dorandoran(openTalk: Int, model: AppViewModel) {
             composable("quiz") { QuizScreen(state, model) { go("talk") } }
             composable("sharing") { SharingScreen(state, model) }
             composable("guardian") { GuardianScreen(state, model) { go("guardian-activity") } }
-            composable("guardian-activity") { GuardianActivity(state, model) }
+            composable("guardian-activity") { GuardianActivity(state, model) { nav.popBackStack() } }
         }
     }
 }
@@ -428,8 +428,13 @@ private fun GuardianScreen(state: ScreenState, model: AppViewModel, open: () -> 
 }
 
 @Composable
-private fun GuardianActivity(state: ScreenState, model: AppViewModel) {
+private fun GuardianActivity(state: ScreenState, model: AppViewModel, back: () -> Unit) {
     val elder = state.selectedElder
+    // 연결을 끊으면 선택된 어르신이 없어지므로 목록 화면으로 돌아간다 (지난 요약이 남아 보이지 않게)
+    if (elder == null) {
+        LaunchedEffect(Unit) { back() }
+        return
+    }
     var selected by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     val today = LocalDate.now()
     val date = LocalDate.parse(selected).coerceAtMost(today)
